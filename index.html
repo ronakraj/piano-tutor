@@ -59,7 +59,11 @@ body.coach .free{display:none!important}
 body.coach #stats{display:none}
 #coach{margin:0 0 8px;padding:12px 14px;border-radius:10px;background:#fff;border:2px solid #7c3aed}
 #coach .cphase{font-size:12px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;color:#94a3b8}
-#coach .cphase span{padding:2px 8px;border-radius:99px;background:#f1f5f9;color:#64748b}
+#coach .cphase span{padding:2px 8px;border-radius:99px;background:#f1f5f9;color:#64748b}#coach .cphase span[data-ph]{cursor:pointer}
+#btnTime.met{background:#15803d!important;color:#fff!important;border-color:#15803d!important}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1f2937;color:#fff;padding:12px 18px;border-radius:12px;font-size:16px;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:60;opacity:0;transition:opacity .3s;pointer-events:none}#toast.show{opacity:1}
+.tbar{height:14px;border-radius:99px;background:#e2e8f0;position:relative;overflow:hidden;margin:8px 0 4px}.tbar i{position:absolute;left:0;top:0;bottom:0;background:#7c3aed;border-radius:99px}.tbar i.met{background:#16a34a}
+#coach .cstep{font-size:13px;color:#475569;margin:6px 0 2px}
 #coach .cphase span.done{background:#dcfce7;color:#15803d}#coach .cphase span.now{background:#7c3aed;color:#fff}
 #coach .cnote{margin-top:8px;font-size:15px;color:#15803d;font-weight:600}
 #coach .csay{font-size:21px;font-weight:700;margin:6px 0 2px}
@@ -151,6 +155,7 @@ header{background:#292524}header select,header button{background:#44403c;color:#
   <button id="btnLib" title="Song library"><span>📚</span><span id="libTitle">Songs</span><span class="caret">▾</span></button><select id="songSel" aria-label="Song" style="display:none"></select>
   <span id="modeBtns"><button data-mode="coach">🧑‍🏫 Coach</button><button data-mode="free" title="Free practice">Free</button></span>
   <span style="flex:1"></span>
+  <button id="btnTime" title="Practice time today">⏱ <span id="timeTxt">0m</span></button>
   <button id="btnPlay" title="Hear the song">▶ Listen</button>
   <button id="btnMidi" title="Connect your piano"><span id="midiStatus" class="dot off"></span><span id="midiName">Connect piano</span></button>
   <button id="btnDash" title="My progress">📊</button>
@@ -242,6 +247,10 @@ header{background:#292524}header select,header button{background:#44403c;color:#
 <aside id="dashPane" class="pane" aria-label="My progress">
   <div class="dhead"><b id="dashTitle">📊 My progress</b><span><button id="dashBack" style="display:none">◀ All songs</button> <button class="paneClose" title="Close">✕</button></span></div>
   <div id="dashBody"></div>
+</aside>
+<aside id="timePane" class="pane" aria-label="Practice time">
+  <div class="dhead"><b>⏱ Practice time</b><button class="paneClose" title="Close">✕</button></div>
+  <div id="timeBody" style="padding:4px 2px"></div>
 </aside>
 <aside id="wordsPane" class="pane" aria-label="Music words">
   <div class="dhead"><b>📖 Music words</b><button class="paneClose" title="Close">✕</button></div>
@@ -1278,18 +1287,16 @@ function metStart(fromIdx){
   const first=S.steps[fromIdx],m0=S.score.measures[first.measure];
   met.spb=spbOf();met.bpb=Math.max(1,parseInt(m0.beats)||4);met.first=first.t;met.Q0=m0.startQ;
   met.t0=ac.currentTime+.4-(met.Q0-met.bpb-met.first)*met.spb;
-  met.k=-met.bpb;met.on=true;
+  met.k=-met.bpb;met.on=true;met.lastBars=undefined;
   met.rm=rmUsable()&&rmStartAt(60/met.spb,met.bpb,performance.now()+Math.max(0,(clockOf(met.Q0+met.k)-ac.currentTime)*1000));
   S.steps.slice(fromIdx).forEach(s=>s.timing=null);
   met.timer=setInterval(metTick,25);
   say(`Count-in: ${met.bpb} beats`);
 }
 function metTick(){
-  const last=S.steps[S.steps.length-1];
   while(met.on){
     const q=met.Q0+met.k,time=clockOf(q);
     if(time>ac.currentTime+.15)break;
-    if(q>last.t+met.bpb+2){metStop();return;}
     const accent=((met.k%met.bpb)+met.bpb)%met.bpb===0,num=((met.k%met.bpb)+met.bpb)%met.bpb+1,cin=met.k<0;
     if(!met.rm&&!metClick(accent,performance.now()+Math.max(0,(time-ac.currentTime)*1000)))metBeep(accent,time);
     setTimeout(()=>{const b=$('beat');b.textContent=(cin?'count-in ':'')+'● '+num;b.style.color=accent?'#dc2626':'#2563eb';},Math.max(0,(time-ac.currentTime)*1000));
@@ -1305,13 +1312,19 @@ function metBeep(accent,time){
 function timingOffset(arr){const v=arr.slice().sort((a,b)=>a-b),md=v[Math.floor(v.length/2)];return Math.max(-200,Math.min(200,md));}
 function timingOf(st){
   if(!met.on||!st)return '';
-  const ms=((st.firstAt||ac.currentTime)-clockOf(st.t))*1000;st.timing=ms;
+  const raw=((st.firstAt||ac.currentTime)-clockOf(st.t))*1000,barMs=met.bpb*met.spb*1000;
+  // came in a bar or two late (or paused for whole bars)? that's still in time, so judge against the nearest bar line
+  const bars=Math.round(raw/barMs),ms=raw-bars*barMs;st.timing=ms;st.bars=bars;
+  let sync='';
+  if(met.lastBars===undefined){if(bars>0)sync=` · came in ${bars} bar${bars>1?'s':''} late — fine, you're in sync`;}
+  else if(bars!==met.lastBars)sync=' · re-synced, still in time';
+  met.lastBars=bars;
   // Bluetooth MIDI delays both the clicks and your notes, so a steady lag is latency, not you: judge against your usual offset
   const prev=S.steps.filter(x=>x!==st&&x.timing!=null).map(x=>x.timing);
   const off=prev.length>=3?timingOffset(prev):0,dev=ms-off;
   const beats=dev/1000/met.spb,a=Math.abs(Math.round(dev));
-  if(Math.abs(beats)<=.35)return ' on time';
-  return ` ${beats>0?'late':'early'} ${a}ms`;
+  if(Math.abs(beats)<=.35)return ' on time'+sync;
+  return ` ${beats>0?'late':'early'} ${a}ms`+sync;
 }
 function timingSummary(){
   const t=S.steps.filter(s=>s.timing!=null);if(!t.length)return '';
@@ -1813,11 +1826,14 @@ function coSetup(hands,from,to){ // from/to: 0-based measures; undefined = whole
 function coShow(sayTxt,sub,btns,note,chip){
   CO.last=[sayTxt,sub,btns,note,chip];
   const c=coRec(),L=coLevels(),box=$('coach');
-  const phases=PH.map((p,i)=>`<span class="${i<c.phase?'done':i===c.phase?'now':''}">${i<c.phase?'✓ ':''}${PHS[i]}</span>`).join('<b>›</b>');
+  const phases=PH.map((p,i)=>`<span data-ph="${i}" title="Go to this step" class="${i<c.phase?'done':i===c.phase?'now':''}">${i<c.phase?'✓ ':''}${PHS[i]}</span>`).join('<b>›</b>');
   const ladder=c.phase===3?`<div class="cfoot">BPM ${L.map((b,i)=>`<span class="${i===CO.level?'cur':''}">${b}${i===L.length-1?'🏁':''}</span>`).join(' › ')} ${CO.level>0?'<button class="link" id="coSlower" title="Slower">◀</button>':''}${CO.level<L.length-1?'<button class="link" id="coFaster" title="Faster">▶</button>':''} <span>· goal <input type="number" id="coTarget" min="40" max="200" value="${c.target}" title="Book speed (BPM)"></span></div>`:'';
-  box.innerHTML=`<div class="cphase">${CO.mode==='test'?'<span class="now">🎯 Test</span>':phases}${coProgHTML()}<span class="cact">${['run','fix','listen','pause'].includes(CO.mode)?'<button class="link" id="coPauseBtn" title="Pause">❚❚</button>':''}<button class="link" id="coTestBtn" title="Placement test">🎯 Test</button><button class="link" id="coOver" title="Start this song over">↺ Reset</button></span></div><div class="cline">${note?`<span class="cnote">${note}</span>`:''}<span class="csay">${sayTxt}${chip?` <span class="cchip">${chip}</span>`:''}</span>${sub?`<span class="csub">${sub}</span>`:''}</div><div class="cbtns"></div>${ladder}`;
+  const testing=CO.mode==='test'||CO.mode==='stest';
+  box.innerHTML=`<div class="cphase">${CO.mode==='test'?'<span class="now">🎯 Test</span>':CO.mode==='stest'?'<span class="now">✅ Step test</span>':phases}${coProgHTML()}<span class="cact">${['run','fix','listen','pause'].includes(CO.mode)?'<button class="link" id="coPauseBtn" title="Pause">❚❚</button>':''}${testing?'':'<button class="link" id="coTestOut" title="Test out of this step">✅ Test this step</button><button class="link" id="coSkip" title="Skip this step">⏭ Skip</button>'}<button class="link" id="coTestBtn" title="Placement test: the whole song, to find your starting step">🎯 Test</button><button class="link" id="coOver" title="Start this song over">↺ Reset</button></span></div>${testing?'':coStepLine()}<div class="cline">${note?`<span class="cnote">${note}</span>`:''}<span class="csay">${sayTxt}${chip?` <span class="cchip">${chip}</span>`:''}</span>${sub?`<span class="csub">${sub}</span>`:''}</div><div class="cbtns"></div>${ladder}`;
   const bb=box.querySelector('.cbtns');(btns||[]).forEach((b,i)=>{const e=document.createElement('button');e.textContent=b.t;if(!i)e.className='primary';e.onclick=b.f;bb.appendChild(e);});
-  $('coTestBtn').onclick=coTestStart;const pz=$('coPauseBtn');if(pz)pz.onclick=coPause;
+  $('coTestBtn').onclick=coTestStart;
+  const to=$('coTestOut'),sk=$('coSkip');if(to)to.onclick=()=>coStepTest(c.phase);if(sk)sk.onclick=coSkipStep;
+  if(!testing)box.querySelectorAll('.cphase span[data-ph]').forEach(e=>e.onclick=()=>coGoto(+e.dataset.ph));const pz=$('coPauseBtn');if(pz)pz.onclick=coPause;
   const ov=$('coOver');ov.onclick=()=>{if(ov.dataset.sure){delete songRec().coach;dbSave();coStart();}else{ov.dataset.sure=1;ov.textContent='Tap again to reset';}};
   const cs=$('coSlower'),cf=$('coFaster');const jump=d=>{pbHalt();metStop();CO.level=Math.max(0,Math.min(coLevels().length-1,CO.level+d));CO.runFails=0;c.level=CO.level;dbSave();CO.heardLvl=CO.level;coRun(d>0?'Faster it is 💪':'A bit slower.');};
   if(cs)cs.onclick=()=>jump(-1);if(cf)cf.onclick=()=>jump(1);
@@ -1876,6 +1892,7 @@ function coAnalyse(pauses){
 }
 function coAfterRun(){
   if(CO.mode==='test'){coTestResult();return true;}
+  if(CO.mode==='stest'){coStepTestResult();return true;}
   const c=coRec(),bars=coAnalyse(CO.mode==='run'&&c.phase<3),bad=Object.keys(bars).map(Number);
   if(CO.mode==='fix'){coFixResult(!bad.length,bad,bars);return true;}
   if(CO.mode!=='run')return true;
@@ -1939,6 +1956,93 @@ function coTestDone(bars,bad,plan){
     if(R.book){coRun('');return;}
     if(bad.length&&c.phase>=2){CO.queue=bad.slice();CO.info=bars;coNextBar('');}else coRun('');}}]);
 }
+// ---- practice time: minutes actually playing today, daily goal, streak ----
+const ptGoal=()=>{let g=15;try{g=+localStorage.getItem('pianoTutor.goal')||15;}catch(e){}return Math.max(5,Math.min(120,g));};
+function dayMsAll(k){let t=0;Object.values(DB.songs).forEach(r=>{const d=r.days&&r.days[k];if(d)t+=d.ms||0;});return t;}
+function todayMsLive(){let t=dayMsAll(dayKey());const gap=Date.now()-lastPress;if(lastPress&&gap<10000)t+=gap;return t;}
+const fmtMin=ms=>{const m=Math.floor(ms/60000),s=Math.floor(ms/1000)%60;return m?`${m} min ${String(s).padStart(2,'0')} s`:`${s} s`;};
+function ptStreak(){const g=ptGoal()*60000,d=new Date();let n=0;
+  if(dayMsAll(dayKey(d))<g)d.setDate(d.getDate()-1); // today not done yet: streak runs to yesterday
+  while(dayMsAll(dayKey(d))>=g){n++;d.setDate(d.getDate()-1);}return n;}
+function toast(t){let e=$('toast');if(!e){e=document.createElement('div');e.id='toast';document.body.appendChild(e);}e.textContent=t;e.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('show'),5000);}
+function ptMsg(min,goal){
+  if(min<1)return 'Every minute counts — let\'s get those fingers moving 🎹';
+  if(min<goal/2)return `Nice start! ${Math.ceil(goal-min)} more minutes to today's goal.`;
+  if(min<goal)return `Over halfway — just ${Math.ceil(goal-min)} more minute${Math.ceil(goal-min)>1?'s':''} 💪`;
+  if(min<goal*2)return `🎉 Goal reached! Anything more is a bonus (stretch goal: ${goal*2} min).`;
+  return '🌟 Stretch goal smashed — brilliant consistency!';
+}
+function ptRender(){
+  const goal=ptGoal(),ms=todayMsLive(),min=ms/60000,met=min>=goal;
+  $('timeTxt').textContent=met?`${Math.floor(min)}m ✓`:`${Math.floor(min)}/${goal}m`;$('btnTime').classList.toggle('met',met);
+  const k=dayKey();
+  if(met){try{if(localStorage.getItem('pianoTutor.goalHit')!==k){localStorage.setItem('pianoTutor.goalHit',k);chime();toast(`🎉 ${goal} minutes today — goal reached!`);}}catch(e){}}
+  if(min>=goal*2){try{if(localStorage.getItem('pianoTutor.stretchHit')!==k){localStorage.setItem('pianoTutor.stretchHit',k);toast(`🌟 ${goal*2} minutes — stretch goal!`);}}catch(e){}}
+  if(!$('timePane').classList.contains('open'))return;
+  const days=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push({k:dayKey(d),lbl:i?d.toLocaleDateString(undefined,{weekday:'short'}):'Today',m:(i?dayMsAll(dayKey(d)):ms)/60000});}
+  const top=Math.max(goal*2,...days.map(d=>d.m)),H=90,W=300,bw=W/7;
+  const bars=days.map((d,i)=>{const h=Math.max(2,H*d.m/top);return `<rect x="${i*bw+6}" y="${H-h}" width="${bw-12}" height="${h}" rx="4" fill="${d.m>=goal?'#16a34a':d.m>0?'#a78bfa':'#e2e8f0'}"/><text x="${i*bw+bw/2}" y="${H+14}" font-size="10" text-anchor="middle" fill="#64748b">${d.lbl}</text><text x="${i*bw+bw/2}" y="${H-h-3}" font-size="10" text-anchor="middle" fill="#334155">${d.m>=1?Math.round(d.m):''}</text>`;}).join('');
+  const gy=H-H*goal/top,week=days.filter(d=>d.m>=goal).length,st=ptStreak();
+  if(document.activeElement&&document.activeElement.id==='ptGoalIn')return;
+  $('timeBody').innerHTML=`<div style="font-size:28px;font-weight:700">${fmtMin(ms)}</div><div style="color:#64748b">played today · goal ${goal} min</div>
+    <div class="tbar"><i class="${met?'met':''}" style="width:${Math.min(100,100*min/goal)}%"></i></div>
+    <p style="font-size:16px;margin:8px 0 12px">${ptMsg(min,goal)}</p>
+    <div style="display:flex;gap:18px;margin-bottom:10px"><div><b style="font-size:20px">🔥 ${st}</b><br><small>day streak at ${goal}+ min</small></div><div><b style="font-size:20px">${week}/7</b><br><small>goal days this week</small></div></div>
+    <svg viewBox="0 0 ${W} ${H+20}" style="width:100%;max-width:420px">${bars}<line x1="0" x2="${W}" y1="${gy}" y2="${gy}" stroke="#16a34a" stroke-dasharray="4 3"/><text x="${W-2}" y="${gy-3}" font-size="9" text-anchor="end" fill="#16a34a">${goal} min</text></svg>
+    <p style="font-size:13px;color:#64748b">Only time spent actually playing counts — any pause longer than a minute is left out, and listening doesn't count.</p>
+    <label style="font-size:14px">Daily goal <input type="number" id="ptGoalIn" min="5" max="120" value="${goal}" style="width:64px"> minutes</label>`;
+  $('ptGoalIn').onchange=e=>{try{localStorage.setItem('pianoTutor.goal',Math.max(5,Math.min(120,+e.target.value||15)));}catch(x){}ptRender();};
+}
+$('btnTime').onclick=()=>{const tp=$('timePane');if(tp.classList.contains('open')){closeDrawer();return;}openPane('timePane');ptRender();};
+setInterval(ptRender,1000);
+
+// ---- steps: where you are, what's next, skip ahead or test out ----
+function coNextPhase(p){for(let i=p+1;i<PH.length;i++)if(i>=2||coHasStaff(PH[i].staff))return i;return -1;}
+function coStepLine(){
+  const c=coRec(),L=coLevels(),avail=PH.map((p,i)=>i).filter(i=>i>=2||coHasStaff(PH[i].staff));
+  const n=avail.indexOf(c.phase)+1;let now=PH[c.phase].name,next;
+  if(c.phase<3){const np=coNextPhase(c.phase);next=np===3?`With the beat (from ${L[0]} BPM)`:PH[np].name;}
+  else{const lv=Math.min(CO.level,L.length-1);now+=` · ${L[lv]} BPM`;
+    next=lv<L.length-1?`${L[lv+1]} BPM${lv+1===L.length-1?' (book speed 🏁)':''}`:c.learned?'Learned 🏆 — keep it fresh':'clean at book speed on another day → learned 🏆';}
+  return `<div class="cstep">Step ${n} of ${avail.length}: <b>${now}</b> · Up next: ${next}</div>`;
+}
+function coGoto(i){
+  const c=coRec();if(i===c.phase||i<0)return;
+  if(i<2&&!coHasStaff(PH[i].staff))return;
+  pbHalt();metStop();
+  if(i<c.phase){c.phase=i;CO.queue=[];c.session=null;dbSave();coRun(`Back to ${PH[i].name}.`);return;}
+  CO.mode='done';
+  coShow(`Skip ahead to ${PH[i].name}?`,'Feeling confident? Prove it with one clean run, or just skip.',[
+    {t:'✅ Test me',f:()=>coStepTest(i)},
+    {t:'⏭ Just skip',f:()=>{c.phase=i;CO.queue=[];c.session=null;dbSave();CO.heardLvl=CO.level;coRun('Skipped ahead.');}},
+    {t:'Cancel',f:()=>coRun('')}]);
+}
+function coSkipStep(){
+  const c=coRec(),L=coLevels();
+  if(c.phase<3){coGoto(coNextPhase(c.phase));return;}
+  pbHalt();metStop();
+  if(CO.level>=L.length-1){coRun('This is the last step — one clean run here finishes the song.');return;}
+  CO.mode='done';
+  coShow(`Skip to ${L[CO.level+1]} BPM?`,'Or test yourself at book speed to skip the rest of the ladder.',[
+    {t:`✅ Test at book speed (${L[L.length-1]})`,f:()=>coStepTest(3,L.length-1)},
+    {t:`⏭ Skip to ${L[CO.level+1]} BPM`,f:()=>{CO.level++;c.level=Math.max(c.level,CO.level);CO.runFails=0;dbSave();CO.heardLvl=CO.level;coRun('Faster it is 💪');}},
+    {t:'Cancel',f:()=>coRun('')}]);
+}
+function coStepTest(ph,lvl){ // one clean whole-song run under that step's conditions = step done
+  const c=coRec(),L=coLevels(),p=PH[ph];pbHalt();metStop();c.session=null;CO.afterListen=null;CO.queue=[];
+  CO.st={ph,lvl:ph===3?(lvl===undefined?CO.level:lvl):0};CO.mode='stest';
+  $('hands').value=p.hands;syncHandBtns();$('met').checked=!!p.met;$('bpm').value=p.met?L[CO.st.lvl]:60;
+  $('mFrom').value=1;$('mTo').value=S.score.measures.length;buildSteps({keep:true});
+  coShow(`✅ Test: ${p.name}${ph===3?` at ${L[CO.st.lvl]} BPM`:''}`,'Play the whole song once. Clean = this step is done.',[{t:'Cancel',f:()=>{pbHalt();metStop();CO.mode='';coRun('');}}]);
+}
+function coStepTestResult(){
+  const c=coRec(),L=coLevels(),T=CO.st,bars=coAnalyse(T.ph<3),bad=Object.keys(bars).map(Number).sort((a,b)=>a-b);
+  CO.mode='';
+  if(!bad.length){c.phase=T.ph;if(T.ph===3)CO.level=T.lvl;coRunClean();return;} // passed: same as finishing the step
+  CO.queue=bad.slice();CO.info=bars;
+  coCelebrate(`Not quite — ${bad.length} bar${bad.length>1?'s':''} to polish`,`Staying on ${PH[c.phase].name}. Bar${bad.length>1?'s':''} ${bad.map(m=>m+1).join(', ')} first.`,()=>coNextBar(''));
+}
+
 // ---- pause / resume, breathers, journey progress ----
 function coSaveRaw(kind){
   const c=coRec();
