@@ -2611,23 +2611,27 @@ addEventListener('pointerdown',()=>{try{ac=ac||new (window.AudioContext||window.
 addEventListener('resize',()=>{if(S){fitScoreWrap();moveCursor();}});
 dbLoad();
 // ---------- daily warm-up: stretches, then five-finger patterns checked on the piano ----------
-const WU_STEPS=[
-  {k:'s',t:'Shake out',d:'Let your arms hang loose and gently shake out your hands and wrists.',sec:15},
-  {k:'s',t:'Finger spreads',d:'Spread your fingers wide, hold for 3 seconds, then make a soft fist. Keep repeating.',sec:20},
-  {k:'s',t:'Wrist circles',d:'Make slow circles with both wrists — one way, then the other.',sec:20},
-  {k:'s',t:'Fingertip press',d:'Press the fingertips of both hands together, push gently for a few seconds, then relax. Repeat.',sec:20},
-  {k:'s',t:'Thumb touches',d:'Touch your thumb to each fingertip in turn, 2–3–4–5 and back, both hands at once.',sec:20},
-  {k:'p',t:'Right hand: five fingers',d:'Thumb on middle C. Up and down, one finger per note. Keep it even.',hands:'right',
-    m:[{rh:'C4:q D4:q E4:q F4:q',lh:'r:w'},{rh:'G4:q F4:q E4:q D4:q',lh:'r:w'},{rh:'C4:w',lh:'r:w'}]},
-  {k:'p',t:'Left hand: five fingers',d:'Little finger on the C below middle C. Up and down, evenly.',hands:'left',
-    m:[{rh:'r:w',lh:'C3:q D3:q E3:q F3:q'},{rh:'r:w',lh:'G3:q F3:q E3:q D3:q'},{rh:'r:w',lh:'C3:w'}]},
-  {k:'p',t:'Finger skips',d:'Right hand, fingers 1-3-2-4-3-5 — wakes up each finger on its own.',hands:'right',
-    m:[{rh:'C4:q E4:q D4:q F4:q',lh:'r:w'},{rh:'E4:q G4:q E4:q D4:q',lh:'r:w'},{rh:'C4:w',lh:'r:w'}]},
-  {k:'p',t:'Hands together',d:'Both hands up and down together, an octave apart.',hands:'both',
-    m:[{rh:'C4:q D4:q E4:q F4:q',lh:'C3:q D3:q E3:q F3:q'},{rh:'G4:q F4:q E4:q D4:q',lh:'G3:q F3:q E3:q D3:q'},{rh:'C4:w',lh:'C3:w'}]},
-  {k:'p',t:'Broken C chord',d:'C–E–G–E with both hands (fingers 1-3-5-3 right, 5-3-1-3 left). Nice and relaxed.',hands:'both',
-    m:[{rh:'C4:q E4:q G4:q E4:q',lh:'C3:q E3:q G3:q E3:q'},{rh:'C4:q E4:q G4:q E4:q',lh:'C3:q E3:q G3:q E3:q'},{rh:'C4:w',lh:'C3:w'}]}
+const WU_CORE=[
+  {k:'s',t:'Fists & snap (palms down)',sec:20,d:'Arms in playing position, palms down.',cues:['Clench both hands tight… “one – two”','Snap the fingers open wide… “three – four”','Dangle from the wrists and shake out… “one – two – three – four”']},
+  {k:'s',t:'Fists & snap (palms up)',sec:20,d:'Same again with palms up, then turn over and shake out.',cues:['Palms up — clench… “one – two”','Snap open… “three – four”','Turn palms down, shake out… “one – two – three – four”']},
+  {k:'s',t:'Add a deep breath',sec:20,d:'Twice only, so you don’t get dizzy.',cues:['Breathe IN as you clench…','Breathe OUT as you snap open…','Shake out, breathing normally']},
+  {k:'s',t:'Fingertip press',sec:30,d:'Palms together, then part them so only the curved fingertips touch.',cues:['Press the 3rd fingers firmly together — count four','Now the 2nd fingers','Now the 4th fingers','Now the thumbs','Now the 5th fingers','Shake out your hands']},
+  {k:'s',t:'Hand massage',sec:40,d:'Gentle pressure only.',cues:['Left hand resting in the right palm: rub along the finger ridge and base of the thumb with your right thumb','Now swap — massage the right hand with the left thumb','Shake out both hands']},
+  {k:'p',t:'Right hand warm-up',d:'Thumb on middle C, fingers curved. Say each note name as you play.',hands:'right',
+    m:[{rh:'C4:q D4:q E4:q F4:q',lh:'r:w'},{rh:'G4:q C4:q D4:q E4:q',lh:'r:w'},{rh:'F4:q G4:q G4:q F4:q',lh:'r:w'},{rh:'E4:q D4:q C4:q D4:q',lh:'r:w'},{rh:'E4:q F4:q G4:q F4:q',lh:'r:w'},{rh:'E4:q D4:q C4:h',lh:'r:w'}]},
+  {k:'p',t:'Left hand warm-up',d:'Little finger on the C below middle C. Say each note name as you play.',hands:'left',
+    m:[{rh:'r:w',lh:'G3:q F3:q E3:q D3:q'},{rh:'r:w',lh:'C3:q G3:q F3:q E3:q'},{rh:'r:w',lh:'D3:q C3:q C3:q D3:q'},{rh:'r:w',lh:'E3:q F3:q G3:q F3:q'},{rh:'r:w',lh:'E3:q D3:q C3:q D3:q'},{rh:'r:w',lh:'E3:q F3:q G3:h'}]}
 ];
+const WU_EXTRA=[
+  {k:'p',t:'Chord warm-up: C, G7, F',d:'Left hand chords — slowly at first, fingers stay on the keys.',hands:'left',
+    m:[{rh:'r:w',lh:'C3+E3+G3:q C3+E3+G3:q C3+E3+G3:q C3+E3+G3:q'},{rh:'r:w',lh:'B2+F3+G3:q B2+F3+G3:q B2+F3+G3:q B2+F3+G3:q'},{rh:'r:w',lh:'C3+E3+G3:q C3+E3+G3:q C3+E3+G3:q C3+E3+G3:q'},{rh:'r:w',lh:'C3+F3+A3:q C3+F3+A3:q C3+F3+A3:q C3+F3+A3:q'},{rh:'r:w',lh:'C3+E3+G3:w'}]},
+  {k:'p',t:'Finger independence (Leschetizky)',d:'Hold the other keys down while one finger repeats. Lift the 4th and 5th fingers as high as you can.',hands:'right',
+    m:[{rh:'C4+D4+E4+F4+G4:q C4:q C4:q C4:q',lh:'r:w'},{rh:'C4+D4+E4+F4+G4:q D4:q D4:q D4:q',lh:'r:w'},{rh:'C4+D4+E4+F4+G4:q E4:q E4:q E4:q',lh:'r:w'},{rh:'C4+D4+E4+F4+G4:q F4:q F4:q F4:q',lh:'r:w'},{rh:'C4+D4+E4+F4+G4:q G4:q G4:q G4:q',lh:'r:w'}]},
+  {k:'p',t:'Hanon No. 1 (start)',d:'Both hands, an octave apart. Lift each finger and play evenly — slow is fine.',hands:'both',
+    m:[{rh:'C4:e E4:e F4:e G4:e A4:e G4:e F4:e E4:e',lh:'C3:e E3:e F3:e G3:e A3:e G3:e F3:e E3:e'},{rh:'D4:e F4:e G4:e A4:e B4:e A4:e G4:e F4:e',lh:'D3:e F3:e G3:e A3:e B3:e A3:e G3:e F3:e'},{rh:'E4:e G4:e A4:e B4:e C5:e B4:e A4:e G4:e',lh:'E3:e G3:e A3:e B3:e C4:e B3:e A3:e G3:e'},{rh:'C4:w',lh:'C3:w'}]}
+];
+function wuPlan(){const n=Math.floor(Date.now()/864e5);return WU_CORE.concat([WU_EXTRA[n%WU_EXTRA.length]]);}
+let WU_STEPS=wuPlan();
 const WU={on:false};
 function wuLog(){try{return JSON.parse(localStorage.getItem('pianoTutor.wu')||'{}');}catch(e){return {};}}
 function wuSave(l){try{localStorage.setItem('pianoTutor.wu',JSON.stringify(l));}catch(e){}}
@@ -2641,13 +2645,13 @@ function wuCard(title,sub,btns){
 function wuOffer(){
   if(WU.on||wuDoneToday())return;
   try{if(localStorage.getItem('pianoTutor.wuSkip')===dayKey())return;}catch(e){}
-  wuCard('Warm up first?','About 4 minutes: a few stretches, then five-finger patterns on the piano.',[
+  wuCard('Warm up first?','About 5 minutes: hand exercises from the start of your Alfred book, then the C-position warm-ups and one technique exercise.',[
     {t:'Start warm-up',f:wuStart},
     {t:'Not today',f:()=>{try{localStorage.setItem('pianoTutor.wuSkip',dayKey());}catch(e){}wuCard('');}}]);
 }
 function wuStart(){
   if(WU.on)return;closeDrawer();pbHalt&&pbHalt();metStop();
-  WU.on=true;WU.i=-1;WU.prev=S&&S.songId;WU.mode=isCoach()?'coach':'free';WU.t0=Date.now();WU.stretchMs=0;
+  WU_STEPS=wuPlan();WU.on=true;WU.i=-1;WU.prev=S&&S.songId;WU.mode=isCoach()?'coach':'free';WU.t0=Date.now();WU.stretchMs=0;
   document.body.classList.add('wu');document.body.classList.remove('coach');
   wuNext();
 }
@@ -2663,7 +2667,7 @@ function wuNext(){
   const st=WU_STEPS[WU.i];wuStatus();
   if(st.k==='s'){
     let left=st.sec;const t0=Date.now();
-    const draw=()=>wuCard(`${st.t} · ${left}s`,st.d,[{t:'Done',f:()=>{WU.stretchMs+=Date.now()-t0;clearInterval(WU.timer);wuNext();}}]);
+    const draw=()=>{const cu=st.cues?st.cues[Math.min(st.cues.length-1,Math.floor((st.sec-left)/(st.sec/st.cues.length)))]:'';wuCard(`${st.t} · ${left}s`,(cu?`<b style="font-size:13px;font-weight:600;color:#1c1917">${cu}</b> · `:'')+st.d,[{t:'Done',f:()=>{WU.stretchMs+=Date.now()-t0;clearInterval(WU.timer);wuNext();}}]);};
     draw();
     WU.timer=setInterval(()=>{left--;if(left<=0){WU.stretchMs+=Date.now()-t0;clearInterval(WU.timer);try{chime();}catch(e){}wuNext();return;}draw();},1000);
     return;
