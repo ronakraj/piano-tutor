@@ -151,26 +151,103 @@ header{background:#292524}header select,header button{background:#44403c;color:#
 #coach .cphase .cprog{margin:0 0 0 8px}
 #coach .cline{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin-top:6px}
 #coach .cline .csay{margin:0}#coach .cline .cnote{margin:0;font-size:15px}#coach .cline .csub{font-size:15px}
+/* ===== clean "score sheet" theme ===== */
+body{font-family:Inter,system-ui,-apple-system,sans-serif;background:#efeae0;color:#1c1917;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
+.ic{flex:none;display:block}
+button,select,input[type=number]{border-radius:4px;border-color:#d6cfc0}
+button.primary{background:#9a3412;border-color:#9a3412;color:#fff}
+header{position:sticky;top:0;z-index:15;background:#fff!important;color:#1c1917;border-bottom:1px solid #e4ddcf;padding:8px 14px;gap:10px;flex-wrap:nowrap}
+header button,header select{background:none!important;color:#1c1917!important;border:none!important}
+.icb{width:44px;height:44px;padding:0;display:grid;place-items:center;border:none;background:none;color:#3f3a33}
+#btnPlay{width:42px;height:42px;min-height:0;padding:0;display:grid;place-items:center;border:1px solid #d6cfc0!important;border-radius:50%;color:#9a3412!important;flex:none}
+#btnPlay.playing{background:#9a3412!important;color:#fff!important;border-color:#9a3412!important}
+#btnLib{font-family:'Source Serif 4',Georgia,serif;font-size:21px;font-weight:600;gap:6px;padding:0 6px;min-height:44px;max-width:52vw}
+#btnLib .ic{opacity:.6}
+#btnTime{display:flex;align-items:center;gap:10px;font-size:13px;color:#57534e!important;font-variant-numeric:tabular-nums;white-space:nowrap}
+#btnTime.met{background:none!important;color:#166534!important}
+.tmini{width:72px;height:4px;background:#e7e0d2;display:block;position:relative}.tmini i{position:absolute;left:0;top:0;bottom:0;background:#9a3412}#btnTime.met .tmini i{background:#16a34a}
+main{padding:0}
+#tools{display:flex!important;flex-wrap:wrap;align-items:center;gap:6px;margin:0;padding:6px 12px;background:#fbfaf7;border-bottom:1px solid #e4ddcf;min-height:50px}
+.tlbl{font-size:12px;color:#78716c;padding:0 4px}
+.sep{width:1px;height:22px;background:#e4ddcf;flex:none;margin:0 4px}
+.seg{display:inline-flex;border:1px solid #d6cfc0;border-radius:4px;overflow:hidden}
+.seg button{border:none!important;border-radius:0!important;margin:0!important;background:#fff;color:#3f3a33;font-size:13px;padding:0 13px;min-height:34px}
+.seg button+button{border-left:1px solid #d6cfc0!important}
+.seg button.on{background:#3f3a33!important;color:#fff!important}
+.tog{display:inline-flex!important;align-items:center;gap:7px;font-size:13px!important;font-weight:500;color:#3f3a33!important;padding:0 10px;min-height:38px;border-radius:4px;cursor:pointer;user-select:none;position:relative}
+.tog input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.tog.on{background:#3f3a33;color:#fff!important}
+.tog .state{font-style:normal;font-weight:400;color:#78716c}.tog.on .state{color:#d6d3d1}
+.bpm{font-size:12px!important;color:#78716c!important}.bpm input{width:58px;min-height:32px;padding:2px 6px}
+#tools:not(.met-on) .bpm{display:none!important}
+.tbtn{display:inline-flex;align-items:center;gap:6px;border:none;background:none;color:#3f3a33;font-size:13px;font-weight:500;padding:0 9px;min-height:38px}
+.fctl{display:inline-flex;align-items:center}
+body.coach #handBtns,body.coach #metTog,body.coach .bpm{opacity:.6;pointer-events:none}
+#scoreWrap{margin:14px auto 0;max-width:1160px;width:calc(100% - 28px);border:none;border-radius:2px;box-shadow:0 1px 3px rgba(60,40,10,.14)}
+#dock{max-width:1160px;margin:0 auto;padding:10px 14px 4px}
+#coach{border:1px solid #e4ddcf!important;border-radius:4px;background:#fff!important;padding:10px 14px}
+#coach .cphase span{border-radius:0!important;background:none!important;padding:2px 2px 4px!important;margin-right:8px;border-bottom:2px solid #e7e0d2;color:#a8a29e!important}
+#coach .cphase span.done{color:#3f3a33!important;border-color:#3f3a33}
+#coach .cphase span.now{color:#9a3412!important;border-color:#9a3412;font-weight:600}
+#coach .cphase b{display:none}
+#coach .cbar{border-radius:0;background:#e7e0d2}#coach .cbar i{background:#9a3412;border-radius:0}
+#coach .cchip{border-radius:3px;background:#f3eee4;color:#7c2d12}
+#coach .cbtns button{border-radius:4px}
+#coach .cbtns button.primary{background:#9a3412;border-color:#9a3412}
+#coach .cfoot .cur{color:#9a3412}
+#coach button.link{color:#9a3412}
+#feedback{border:1px solid #e4ddcf!important;border-radius:4px;background:#fff!important}
+#feedback.bad{border-color:#dc2626!important;background:#fef2f2!important}#feedback.good{border-color:#16a34a!important;background:#f0fdf4!important}
+.chip{border-radius:3px;background:#f3eee4!important;color:#1c1917}.chip.lh{background:#ece7f5!important}.chip.done{background:#dcfce7!important}
+#status{position:fixed;left:0;right:0;bottom:0;z-index:15;display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;row-gap:4px;min-height:60px;padding:6px 18px calc(6px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #e4ddcf;font-size:13px;color:#57534e}
+#stProg{display:flex;flex-direction:column;gap:5px;min-width:120px}
+#stProg b{font-size:14px;color:#1c1917;font-weight:600;white-space:nowrap}
+.segs{display:flex;gap:3px}.segs i{width:24px;height:4px;background:#e7e0d2}.segs i.on{background:#9a3412}
+.lbar{width:140px;height:4px;background:#e7e0d2;position:relative}.lbar i{position:absolute;left:0;top:0;bottom:0;background:#9a3412}
+#btnMidi{border:none;background:none;color:#57534e;font-size:13px;padding:0 4px;min-height:40px;gap:7px}
+#btnMidi .dot{width:8px;height:8px}#btnMidi.on{color:#166534}
+#stStep{white-space:nowrap}#stStep .cstep{margin:0;font-size:13px;color:#57534e}
+#stActions .cact{display:flex;align-items:center;gap:4px;margin:0;padding:0;border:none;flex-wrap:wrap}
+#stActions .cact button{border:none;background:none;color:#57534e;font-size:13px;font-weight:500;padding:0 10px;min-height:40px;border-radius:4px;cursor:pointer}
+#stActions .cact button:hover{background:#f5f2ec}
+#stActions .cact #coTestOut{background:#9a3412;color:#fff;font-weight:600;padding:0 16px;min-height:38px}
+#stActions .cact #coOver.warn{color:#b91c1c;background:#fef2f2}
+#navPane{left:0;right:auto;width:280px;max-width:86vw;background:#1c1917;color:#e7e5e4;transform:translateX(-105%);display:flex;flex-direction:column;gap:4px;padding:14px 12px calc(14px + env(safe-area-inset-bottom));box-shadow:4px 0 24px rgba(0,0,0,.25)}
+#navPane.open{transform:none}
+.nhead{display:flex;align-items:center;justify-content:space-between;padding:0 0 12px 14px;font-family:'Source Serif 4',Georgia,serif;font-size:19px;font-weight:600;color:#fff}
+.nhead .icb{color:#d6d3d1}
+.nav{display:flex;align-items:center;gap:12px;width:100%;border:none;background:none;color:#d6d3d1;font-size:15px;font-weight:500;padding:0 14px;min-height:46px;border-radius:3px;text-align:left}
+.nav.on,.nav:hover{background:#292524;color:#fff}
+#navToday{padding:14px;border-top:1px solid #292524;display:flex;flex-direction:column;gap:7px}
+#navToday small{font-size:12px;color:#a8a29e;text-transform:uppercase;letter-spacing:.06em}
+#navToday b{font-size:22px;color:#fff}#navToday b span{font-size:13px;color:#a8a29e;font-weight:400}
+#navToday .tmini{width:100%;background:#44403c}#navToday .tmini i{background:#ea580c}
+#navToday em{font-style:normal;font-size:12px;color:#a8a29e}
+#navMidi{display:flex;align-items:center;gap:8px;font-size:13px;color:#d6d3d1;padding:8px 14px}
+@media (max-width:700px){#btnTime .tmini{display:none}#tools .tlbl{display:none}#stStep{white-space:normal}}
 </style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap">
 </head>
 <body class="coach">
 <header>
-  <h1>🎹</h1>
-  <button id="btnLib" title="Song library"><span>📚</span><span id="libTitle">Songs</span><span class="caret">▾</span></button><select id="songSel" aria-label="Song" style="display:none"></select>
-  <span id="modeBtns"><button data-mode="coach">🧑‍🏫 Coach</button><button data-mode="free" title="Free practice">Free</button></span>
+  <button id="btnMenu" class="icb" aria-label="Menu"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button id="btnPlay" aria-label="Listen" title="Hear the song"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg></button>
+  <button id="btnLib" title="Song library"><span id="libTitle">Songs</span><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><select id="songSel" aria-label="Song" style="display:none"></select>
   <span style="flex:1"></span>
-  <button id="btnTime" title="Practice time today">⏱ <span id="timeTxt">0m</span></button>
-  <button id="btnPlay" title="Hear the song">▶ Listen</button>
-  <button id="btnMidi" title="Connect your piano"><span id="midiStatus" class="dot off"></span><span id="midiName">Connect piano</span></button>
-  <button id="btnDash" title="My progress">📊</button>
-  <button id="btnWords" title="Music words">📖</button>
-  <button id="btnMore" title="Settings">⚙</button>
+  <button id="btnTime" title="Practice time today"><span id="timeTxt">Today 0 / 15 min</span><span class="tmini"><i id="timeBar"></i></span></button>
 </header>
 <main>
-  <div class="bar free">
-    <span id="handBtns" style="display:inline-flex;gap:0;align-items:center"><button data-h="both">Both hands</button><button data-h="right">Right</button><button data-h="left">Left</button></span>
-    <label><input type="checkbox" id="met"> Metronome</label><label><input type="number" id="bpm" min="30" max="200" value="60"> BPM</label>
-    <button id="btnRestart" class="primary">Restart</button><button id="btnBack">◀</button><button id="btnSkip">▶</button>
+  <div class="bar" id="tools">
+    <span class="tlbl">Hands</span>
+    <span id="handBtns" class="seg" role="group" aria-label="Hands"><button data-h="both">Both</button><button data-h="right">Right</button><button data-h="left">Left</button></span>
+    <span class="sep"></span>
+    <label class="tog" id="metTog" title="Metronome"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21l3-18h2l3 18zM12 14l6-7"/></svg>Metronome <input type="checkbox" id="met"><em class="state"></em></label><label class="bpm">BPM <input type="number" id="bpm" min="30" max="200" value="60"></label>
+    <span class="sep"></span>
+    <label class="tog" title="Show note names on the notes"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>Note names <input type="checkbox" id="names"></label>
+    <label class="tog" title="Show the on-screen keyboard"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v8M12 5v8M16 5v8M8 13v6M12 13v6M16 13v6"/></svg>Keyboard <input type="checkbox" id="showKb" checked></label>
+    <span style="flex:1"></span>
+    <span class="free fctl"><button id="btnRestart" class="tbtn"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg>Restart</button><button id="btnBack" class="tbtn" aria-label="Back one step"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button id="btnSkip" class="tbtn" aria-label="Skip one step"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></span>
+    <span id="modeBtns" class="seg" role="group" aria-label="Mode"><button data-mode="coach">Coach</button><button data-mode="free" title="Free practice">Free</button></span>
   </div>
 
   <div id="scoreWrap"><svg id="score" viewBox="0 0 1000 300"></svg></div>
@@ -182,14 +259,32 @@ header{background:#292524}header select,header button{background:#44403c;color:#
   <svg id="kb" viewBox="0 0 800 120"></svg>
   </div>
 </main>
+<footer id="status">
+  <div id="stProg"></div><span class="sep"></span>
+  <button id="btnMidi" title="Connect your piano"><span id="midiStatus" class="dot off"></span><span id="midiName">Connect piano</span></button><span class="sep"></span>
+  <span id="stStep"></span>
+  <span style="flex:1"></span>
+  <span id="stActions"></span>
+</footer>
+<aside id="navPane" class="pane" aria-label="Menu">
+  <div class="nhead"><span>Piano Tutor</span><button class="paneClose icb" aria-label="Close menu"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <button class="nav on" id="navPractice"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Practice</button>
+  <button class="nav" id="navLib"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M5 16a4 4 0 0 1 4-4h10"/></svg>Song library</button>
+  <button class="nav" id="btnDash"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>My progress</button>
+  <button class="nav" id="navTime"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Practice time</button>
+  <button class="nav" id="btnWords"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>Music words</button>
+  <button class="nav" id="btnMore"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Settings</button>
+  <span style="flex:1"></span>
+  <div id="navToday"></div>
+  <div id="navMidi"></div>
+</aside>
 
 <div id="drawerBg"></div>
 <aside id="drawer" class="pane" aria-label="Settings">
   <div class="dhead"><b>⚙ Settings</b><button class="paneClose" title="Close">✕</button></div>
   <details open>
     <summary>Display</summary>
-    <label><input type="checkbox" id="names"> Show note names on the notes</label>
-    <label><input type="checkbox" id="showKb" checked> Show keyboard</label>
+    <p class="hint">Note names, keyboard, hands and metronome are on the toolbar above the music.</p>
   </details>
   <details id="prog">
     <summary>My progress</summary>
@@ -1012,7 +1107,7 @@ function fitScoreWrap(){
   if(!S||!S.systems)return;
   const wrap=$('scoreWrap'),scale=$('score').clientWidth/W,sysPx=S.SYSH*scale;
   if(!(sysPx>0))return;
-  const used=document.querySelector('header').offsetHeight+document.querySelector('.bar').offsetHeight+$('dock').offsetHeight+34;
+  const used=document.querySelector('header').offsetHeight+$('tools').offsetHeight+$('dock').offsetHeight+$('status').offsetHeight+28;
   const avail=window.innerHeight-used,n=Math.max(1,Math.min(S.systems.length,Math.floor(avail/sysPx)));
   // fill the free space: whole lines, plus a peek at the next line to read ahead
   wrap.style.height=Math.ceil(Math.max(n*sysPx,Math.min(avail,S.systems.length*sysPx))+2)+'px';S.perPage=n;S.sysPx=sysPx;
@@ -1740,7 +1835,7 @@ function testSound(){
   let n=0,err=null;[60,64,67,72].forEach((m,i)=>{setTimeout(()=>{try{out.send([0x90,m,90]);n++;}catch(e){err=e;}},i*250);setTimeout(()=>{try{out.send([0x80,m,0]);}catch(e){}},i*250+220);});
   setTimeout(()=>{r.textContent=err?`Couldn't send to ${out.name}: ${err.message||err}`:`Sent 4 notes to “${out.name}”. Did your piano play them? If not, pick a different output above and test again.`;},1100);
 }
-function pbLabel(){const b=$('btnPlay');if(!b)return;b.textContent=PB.on?'■ Stop':'▶ Listen';b.title=pickOutput()?'Play the song on your piano':'Play the song through the app (connect your piano to hear it there)';}
+function pbLabel(){const b=$('btnPlay');if(!b)return;b.innerHTML=PB.on?'<svg class="ic" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" fill="currentColor"/></svg>':'<svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg>';b.classList.toggle('playing',PB.on);b.setAttribute('aria-label',PB.on?'Stop':'Listen');b.title=pickOutput()?'Play the song on your piano':'Play the song through the app (connect your piano to hear it there)';}
 function pbEvents(){ // one sounding note per tie chain, for the current hands and measures
   const ns=S.score.notes,ev=[];
   ns.forEach(n=>{
@@ -1834,12 +1929,13 @@ function coShow(sayTxt,sub,btns,note,chip){
   const phases=PH.map((p,i)=>`<span data-ph="${i}" title="Go to this step" class="${i<c.phase?'done':i===c.phase?'now':''}">${i<c.phase?'✓ ':''}${PHS[i]}</span>`).join('<b>›</b>');
   const ladder=c.phase===3?`<div class="cfoot">BPM ${L.map((b,i)=>`<span class="${i===CO.level?'cur':''}">${b}${i===L.length-1?'🏁':''}</span>`).join(' › ')} ${CO.level>0?'<button class="link" id="coSlower" title="Slower">◀</button>':''}${CO.level<L.length-1?'<button class="link" id="coFaster" title="Faster">▶</button>':''} <span>· goal <input type="number" id="coTarget" min="40" max="200" value="${c.target}" title="Book speed (BPM)"></span></div>`:'';
   const testing=CO.mode==='test'||CO.mode==='stest';
-  box.innerHTML=`<div class="cphase">${CO.mode==='test'?'<span class="now">🎯 Test</span>':CO.mode==='stest'?'<span class="now">✅ Step test</span>':phases}${coProgHTML()}</div>${testing?'':coStepLine()}<div class="cline">${note?`<span class="cnote">${note}</span>`:''}<span class="csay">${sayTxt}${chip?` <span class="cchip">${chip}</span>`:''}</span>${sub?`<span class="csub">${sub}</span>`:''}</div><div class="cbtns"></div>${ladder}<div class="cact">${['run','fix','listen','pause'].includes(CO.mode)?'<button id="coPauseBtn" title="Pause">❚❚ Pause</button>':''}${testing?'':'<button id="coTestOut" title="Test out of this step">✅ Test this step</button><button id="coSkip" title="Skip this step">⏭ Skip step</button>'}<button id="coTestBtn" title="Placement test: the whole song, to find your starting step">🎯 Test whole song</button><button id="coOver" title="Start this song over">↺ Start over</button></div>`;
+  box.innerHTML=`<div class="cphase">${CO.mode==='test'?'<span class="now">🎯 Test</span>':CO.mode==='stest'?'<span class="now">✅ Step test</span>':phases}${coProgHTML()}</div><div class="cline">${note?`<span class="cnote">${note}</span>`:''}<span class="csay">${sayTxt}${chip?` <span class="cchip">${chip}</span>`:''}</span>${sub?`<span class="csub">${sub}</span>`:''}</div><div class="cbtns"></div>${ladder}`;
+  $('stStep').innerHTML=testing?'':coStepLine();$('stActions').innerHTML=`<div class="cact"><button id="coOver" title="Start this song over">Start over</button>${['run','fix','listen','pause'].includes(CO.mode)?'<button id="coPauseBtn" title="Pause">Pause</button>':''}${testing?'':'<button id="coSkip" title="Skip this step">Skip step</button>'}<button id="coTestBtn" title="Test yourself on the whole song">Test song</button>${testing?'':'<button id="coTestOut" title="One clean run finishes this step">Test this step</button>'}</div>`;
   const bb=box.querySelector('.cbtns');(btns||[]).forEach((b,i)=>{const e=document.createElement('button');e.textContent=b.t;if(!i)e.className='primary';e.onclick=b.f;bb.appendChild(e);});
   $('coTestBtn').onclick=coTestStart;
   const to=$('coTestOut'),sk=$('coSkip');if(to)to.onclick=()=>coStepTest(c.phase);if(sk)sk.onclick=coSkipStep;
   if(!testing)box.querySelectorAll('.cphase span[data-ph]').forEach(e=>e.onclick=()=>coGoto(+e.dataset.ph));const pz=$('coPauseBtn');if(pz)pz.onclick=coPause;
-  const ov=$('coOver');ov.onclick=()=>{if(ov.dataset.sure){delete songRec().coach;dbSave();coStart();}else{ov.dataset.sure=1;ov.textContent='Tap again to confirm';ov.classList.add('warn');}};
+  const ov=$('coOver');ov.onclick=()=>{if(ov.dataset.sure){delete songRec().coach;dbSave();coStart();}else{ov.dataset.sure=1;ov.textContent='Tap again to start over';ov.classList.add('warn');}};
   const cs=$('coSlower'),cf=$('coFaster');const jump=d=>{pbHalt();metStop();CO.level=Math.max(0,Math.min(coLevels().length-1,CO.level+d));CO.runFails=0;c.level=CO.level;dbSave();CO.heardLvl=CO.level;coRun(d>0?'Faster it is 💪':'A bit slower.');};
   if(cs)cs.onclick=()=>jump(-1);if(cf)cf.onclick=()=>jump(1);
   const tg=$('coTarget');if(tg)tg.onchange=()=>{c.target=Math.max(40,Math.min(200,+tg.value||80));CO.level=Math.min(CO.level,coLevels().length-1);dbSave();coRun('Book speed changed.');};
@@ -1992,7 +2088,9 @@ function ptMsg(min,goal){
 }
 function ptRender(){
   const goal=ptGoal(),ms=todayMsLive(),min=ms/60000,met=min>=goal;
-  $('timeTxt').textContent=met?`${Math.floor(min)}m ✓`:`${Math.floor(min)}/${goal}m`;$('btnTime').classList.toggle('met',met);
+  $('timeTxt').textContent=`Today ${Math.floor(min)} / ${goal} min${met?' ✓':''}`;$('btnTime').classList.toggle('met',met);$('timeBar').style.width=Math.min(100,100*min/goal)+'%';
+  const nt=$('navToday');if(nt&&$('navPane').classList.contains('open')){const st=ptStreak();nt.innerHTML=`<small>Today</small><b>${Math.floor(min)} <span>of ${goal} min</span></b><span class="tmini"><i style="width:${Math.min(100,100*min/goal)}%"></i></span><em>${st?st+'-day streak':'Start a streak today'}</em>`;
+    $('navMidi').innerHTML=`<span class="dot ${$('midiStatus').classList.contains('on')?'on':'off'}"></span>${$('midiName').textContent==='Connect piano'?'Piano not connected':esc($('midiName').textContent)+' connected'}`;}
   const k=dayKey();
   if(met){try{if(localStorage.getItem('pianoTutor.goalHit')!==k){localStorage.setItem('pianoTutor.goalHit',k);chime();toast(`🎉 ${goal} minutes today — goal reached!`);}}catch(e){}}
   if(min>=goal*2){try{if(localStorage.getItem('pianoTutor.stretchHit')!==k){localStorage.setItem('pianoTutor.stretchHit',k);toast(`🌟 ${goal*2} minutes — stretch goal!`);}}catch(e){}}
@@ -2016,16 +2114,43 @@ let ptLast=Date.now();
 setInterval(()=>{const now=Date.now(),dt=now-ptLast;ptLast=now; // listening to the song counts as practice too
   if(PB.on&&dt<5000){const d=dayRec();if(d){d.ms+=dt;clearTimeout(logPress.t);logPress.t=setTimeout(dbSave,1500);}}
   ptRender();},1000);
+// ---- new layout: menu, toolbar toggles, status-bar progress ----
+$('btnMenu').onclick=()=>{openPane('navPane');ptRender();};
+$('navPractice').onclick=closeDrawer;
+$('navLib').onclick=()=>{closeDrawer();$('btnLib').click();};
+$('navTime').onclick=()=>{openPane('timePane');ptRender();};
+function syncToggles(){
+  document.querySelectorAll('#tools .tog').forEach(l=>{const i=l.querySelector('input');l.classList.toggle('on',i.checked);});
+  const m=$('met').checked;$('tools').classList.toggle('met-on',m);const st=document.querySelector('#metTog .state');if(st)st.textContent=m?$('bpm').value:'off';
+  const mi=$('btnMidi');if(mi)mi.classList.toggle('on',$('midiStatus').classList.contains('on'));
+}
+document.querySelectorAll('#tools .tog input').forEach(i=>i.addEventListener('change',syncToggles));
+let stLast='';
+function stRender(){
+  syncToggles();
+  let h='';
+  if(S&&S.steps&&S.steps.length){
+    const segs=(n,k)=>`<span class="segs">${Array.from({length:n},(_,i)=>`<i class="${i<k?'on':''}"></i>`).join('')}</span>`;
+    const need=typeof spNeed==='function'?spNeed():5;
+    if(coachOn()&&CO.mode==='fix'&&CO.bar!==undefined){const n=(typeof NEED==='object'&&NEED[CO.fixStep])||2,k=Math.min(n,CO.streak||0);h=`<b>Bar ${CO.bar+1} · ${k} of ${n} clean</b>${segs(n,k)}`;}
+    else if(S.loop){const k=Math.min(need,S.loop.streak);h=`<b>Bar ${S.loop.measure+1} · ${k} of ${need} clean</b>${segs(need,k)}`;}
+    else{const tot=S.steps.length,i=Math.min(S.idx,tot),st=S.steps[Math.min(S.idx,tot-1)],bars=new Set(S.steps.map(x=>x.measure)).size;
+      h=`<b>${S.idx>=tot?'Finished':`Bar ${st.measure+1} of ${S.score.measures.length}`}</b><span class="lbar"><i style="width:${Math.round(100*i/tot)}%"></i></span>`;}
+  }
+  if(!coachOn()&&$('stStep').innerHTML){$('stStep').innerHTML='';$('stActions').innerHTML='';}
+  if(h!==stLast){$('stProg').innerHTML=h;stLast=h;}
+}
+setInterval(stRender,300);
 
 // ---- steps: where you are, what's next, skip ahead or test out ----
 function coNextPhase(p){for(let i=p+1;i<PH.length;i++)if(i>=2||coHasStaff(PH[i].staff))return i;return -1;}
 function coStepLine(){
   const c=coRec(),L=coLevels(),avail=PH.map((p,i)=>i).filter(i=>i>=2||coHasStaff(PH[i].staff));
   const n=avail.indexOf(c.phase)+1;let now=PH[c.phase].name,next;
-  if(c.phase<3){const np=coNextPhase(c.phase);next=np===3?`With the beat (from ${L[0]} BPM)`:PH[np].name;}
+  if(c.phase<3){const np=coNextPhase(c.phase);next=np===3?`With the beat`:PH[np].name;}
   else{const lv=Math.min(CO.level,L.length-1);now+=` · ${L[lv]} BPM`;
     next=lv<L.length-1?`${L[lv+1]} BPM${lv+1===L.length-1?' (book speed 🏁)':''}`:c.learned?'Learned 🏆 — keep it fresh':'clean at book speed on another day → learned 🏆';}
-  return `<div class="cstep">Step ${n} of ${avail.length}: <b>${now}</b> · Up next: ${next}</div>`;
+  return `<div class="cstep">Step <b>${n} of ${avail.length}</b> · ${now} <span style="color:#a8a29e">→</span> ${next}</div>`;
 }
 function coGoto(i){
   const c=coRec();if(i===c.phase||i<0)return;
