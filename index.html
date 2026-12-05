@@ -225,6 +225,29 @@ body.coach #handBtns,body.coach #metTog,body.coach .bpm{opacity:.6;pointer-event
 #navToday em{font-style:normal;font-size:12px;color:#a8a29e}
 #navMidi{display:flex;align-items:center;gap:8px;font-size:13px;color:#d6d3d1;padding:8px 14px}
 @media (max-width:700px){#btnTime .tmini{display:none}#tools .tlbl{display:none}#stStep{white-space:normal}}
+
+/* ===== stripped-back pass ===== */
+#stage{position:relative;max-width:1160px;margin:14px auto 0;width:calc(100% - 28px)}
+#stage #scoreWrap{margin:0;width:100%;max-width:none}
+#hud{text-align:left;position:absolute;top:12px;right:24px;width:min(330px,46%);background:#fff;border:1px solid #e4ddcf;border-radius:3px;box-shadow:0 2px 10px rgba(60,40,10,.12);padding:11px 14px;z-index:5;display:flex;flex-direction:column;gap:5px}
+#hud #coach{border:none!important;background:none!important;padding:0;margin:0}
+#hud #coach .cphase,#hud #coach .cfoot{display:none!important}
+#hud #coach .cline{display:flex;flex-direction:column;gap:2px;margin:0}
+#hud #coach .csay{font-size:15px!important;font-weight:600;margin:0}
+#hud #coach .csub,#hud #coach .cnote{font-size:13px!important;color:#57534e;font-weight:400}
+#hud #coach .cchip{font-size:12px;padding:1px 6px}
+#hud #coach .cbtns{margin-top:6px;gap:6px}
+#hud #coach .cbtns button{font-size:13px;min-height:34px;padding:0 12px}
+#hud #feedback{border:none!important;background:none!important;padding:0;margin:0;display:flex;flex-direction:column;gap:3px;min-height:0;animation:none}
+#hud #feedback #msg{font-size:13px!important;color:#1c1917;margin:0;flex:none}
+#hud #feedback.bad #msg{color:#b91c1c}#hud #feedback.good #msg{color:#166534}
+#hud #feedback.bad{animation:shake .3s}
+#hud #next{font-size:12px;color:#57534e;text-align:left;display:block}#hud #next .chip{background:none!important;padding:0;margin:0 6px 0 0;font-weight:600;color:#1c1917}#hud #next .chip.done{color:#166534}
+#hud #beat{display:none}
+#hud #spInfo{font-size:12px;color:#57534e}
+body.coach #hud #feedback{border-top:1px solid #f1ece2!important;padding-top:6px}
+#hudWarn:empty{display:none}#hudWarn{font-size:12px;color:#92400e;border-top:1px solid #f1ece2;padding-top:6px}#hudWarn b{color:#92400e}
+@media (max-width:700px){#hud{width:min(300px,60%)}}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap">
 </head>
@@ -250,17 +273,21 @@ body.coach #handBtns,body.coach #metTog,body.coach .bpm{opacity:.6;pointer-event
     <span id="modeBtns" class="seg" role="group" aria-label="Mode"><button data-mode="coach">Coach</button><button data-mode="free" title="Free practice">Free</button></span>
   </div>
 
+  <div id="stage">
   <div id="scoreWrap"><svg id="score" viewBox="0 0 1000 300"></svg></div>
+  <div id="hud">
+  <div id="coach"></div>
+  <div id="feedback"><span id="beat"></span><div id="msg">Load a score and press the first note.</div><div id="next"></div><div id="stats"></div><div id="spInfo"></div></div>
+  <div id="hudWarn"></div>
+  </div>
+  </div>
 
   <div id="summary"></div>
   <div id="dock">
-  <div id="coach"></div>
-  <div id="feedback"><span id="beat"></span><div id="next"></div><div id="msg">Load a score and press the first note.</div><div id="stats"></div><div id="spInfo"></div></div>
   <svg id="kb" viewBox="0 0 800 120"></svg>
   </div>
 </main>
 <footer id="status">
-  <div id="stProg"></div><span class="sep"></span>
   <button id="btnMidi" title="Connect your piano"><span id="midiStatus" class="dot off"></span><span id="midiName">Connect piano</span></button><span class="sep"></span>
   <span id="stStep"></span>
   <span style="flex:1"></span>
@@ -271,6 +298,7 @@ body.coach #handBtns,body.coach #metTog,body.coach .bpm{opacity:.6;pointer-event
   <button class="nav on" id="navPractice"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Practice</button>
   <button class="nav" id="navLib"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M5 16a4 4 0 0 1 4-4h10"/></svg>Song library</button>
   <button class="nav" id="btnDash"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>My progress</button>
+  <button class="nav" id="navTest"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Test whole song</button>
   <button class="nav" id="navTime"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Practice time</button>
   <button class="nav" id="btnWords"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>Music words</button>
   <button class="nav" id="btnMore"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Settings</button>
@@ -1930,12 +1958,12 @@ function coShow(sayTxt,sub,btns,note,chip){
   const ladder=c.phase===3?`<div class="cfoot">BPM ${L.map((b,i)=>`<span class="${i===CO.level?'cur':''}">${b}${i===L.length-1?'🏁':''}</span>`).join(' › ')} ${CO.level>0?'<button class="link" id="coSlower" title="Slower">◀</button>':''}${CO.level<L.length-1?'<button class="link" id="coFaster" title="Faster">▶</button>':''} <span>· goal <input type="number" id="coTarget" min="40" max="200" value="${c.target}" title="Book speed (BPM)"></span></div>`:'';
   const testing=CO.mode==='test'||CO.mode==='stest';
   box.innerHTML=`<div class="cphase">${CO.mode==='test'?'<span class="now">🎯 Test</span>':CO.mode==='stest'?'<span class="now">✅ Step test</span>':phases}${coProgHTML()}</div><div class="cline">${note?`<span class="cnote">${note}</span>`:''}<span class="csay">${sayTxt}${chip?` <span class="cchip">${chip}</span>`:''}</span>${sub?`<span class="csub">${sub}</span>`:''}</div><div class="cbtns"></div>${ladder}`;
-  $('stStep').innerHTML=testing?'':coStepLine();$('stActions').innerHTML=`<div class="cact"><button id="coOver" title="Start this song over">Start over</button>${['run','fix','listen','pause'].includes(CO.mode)?'<button id="coPauseBtn" title="Pause">Pause</button>':''}${testing?'':'<button id="coSkip" title="Skip this step">Skip step</button>'}<button id="coTestBtn" title="Test yourself on the whole song">Test song</button>${testing?'':'<button id="coTestOut" title="One clean run finishes this step">Test this step</button>'}</div>`;
+  $('stStep').innerHTML=testing?'':coStepLine();$('stActions').innerHTML=testing?'':`<div class="cact"><button id="coOver" title="Start this song over">Restart</button><button id="coSkip" title="Skip this step">Skip step</button><button id="coTestOut" title="One clean run finishes this step">Test this step</button></div>`;
   const bb=box.querySelector('.cbtns');(btns||[]).forEach((b,i)=>{const e=document.createElement('button');e.textContent=b.t;if(!i)e.className='primary';e.onclick=b.f;bb.appendChild(e);});
-  $('coTestBtn').onclick=coTestStart;
+  {const tb=$('coTestBtn');if(tb)tb.onclick=coTestStart;}
   const to=$('coTestOut'),sk=$('coSkip');if(to)to.onclick=()=>coStepTest(c.phase);if(sk)sk.onclick=coSkipStep;
   if(!testing)box.querySelectorAll('.cphase span[data-ph]').forEach(e=>e.onclick=()=>coGoto(+e.dataset.ph));const pz=$('coPauseBtn');if(pz)pz.onclick=coPause;
-  const ov=$('coOver');ov.onclick=()=>{if(ov.dataset.sure){delete songRec().coach;dbSave();coStart();}else{ov.dataset.sure=1;ov.textContent='Tap again to start over';ov.classList.add('warn');}};
+  const ov=$('coOver');if(ov)ov.onclick=()=>{if(ov.dataset.sure){delete songRec().coach;dbSave();coStart();}else{ov.dataset.sure=1;ov.textContent='Tap again to start over';ov.classList.add('warn');}};
   const cs=$('coSlower'),cf=$('coFaster');const jump=d=>{pbHalt();metStop();CO.level=Math.max(0,Math.min(coLevels().length-1,CO.level+d));CO.runFails=0;c.level=CO.level;dbSave();CO.heardLvl=CO.level;coRun(d>0?'Faster it is 💪':'A bit slower.');};
   if(cs)cs.onclick=()=>jump(-1);if(cf)cf.onclick=()=>jump(1);
   const tg=$('coTarget');if(tg)tg.onchange=()=>{c.target=Math.max(40,Math.min(200,+tg.value||80));CO.level=Math.min(CO.level,coLevels().length-1);dbSave();coRun('Book speed changed.');};
@@ -2118,6 +2146,7 @@ setInterval(()=>{const now=Date.now(),dt=now-ptLast;ptLast=now; // listening to 
 $('btnMenu').onclick=()=>{openPane('navPane');ptRender();};
 $('navPractice').onclick=closeDrawer;
 $('navLib').onclick=()=>{closeDrawer();$('btnLib').click();};
+$('navTest').onclick=()=>{closeDrawer();if(!isCoach())setMode('coach');coTestStart();};
 $('navTime').onclick=()=>{openPane('timePane');ptRender();};
 function syncToggles(){
   document.querySelectorAll('#tools .tog').forEach(l=>{const i=l.querySelector('input');l.classList.toggle('on',i.checked);});
@@ -2128,17 +2157,14 @@ document.querySelectorAll('#tools .tog input').forEach(i=>i.addEventListener('ch
 let stLast='';
 function stRender(){
   syncToggles();
+  // heads-up when you reach a bar you've often missed
   let h='';
-  if(S&&S.steps&&S.steps.length){
-    const segs=(n,k)=>`<span class="segs">${Array.from({length:n},(_,i)=>`<i class="${i<k?'on':''}"></i>`).join('')}</span>`;
-    const need=typeof spNeed==='function'?spNeed():5;
-    if(coachOn()&&CO.mode==='fix'&&CO.bar!==undefined){const n=(typeof NEED==='object'&&NEED[CO.fixStep])||2,k=Math.min(n,CO.streak||0);h=`<b>Bar ${CO.bar+1} · ${k} of ${n} clean</b>${segs(n,k)}`;}
-    else if(S.loop){const k=Math.min(need,S.loop.streak);h=`<b>Bar ${S.loop.measure+1} · ${k} of ${need} clean</b>${segs(need,k)}`;}
-    else{const tot=S.steps.length,i=Math.min(S.idx,tot),st=S.steps[Math.min(S.idx,tot-1)],bars=new Set(S.steps.map(x=>x.measure)).size;
-      h=`<b>${S.idx>=tot?'Finished':`Bar ${st.measure+1} of ${S.score.measures.length}`}</b><span class="lbar"><i style="width:${Math.round(100*i/tot)}%"></i></span>`;}
+  if(S&&S.steps&&S.steps.length&&!S.loop&&!(coachOn()&&CO.mode==='fix')&&typeof troubleList==='function'){
+    const st=S.steps[Math.min(S.idx,S.steps.length-1)],r=songRec(),tl=troubleList();
+    if(st&&tl.includes(st.measure)&&r&&r.measures[st.measure]){const m=r.measures[st.measure],k=m.recent.filter(x=>x===0).length;
+      h=`<b>Watch bar ${st.measure+1}</b> — slipped in ${k} of your last ${m.recent.length} plays. Take it steady.`;}
   }
-  if(!coachOn()&&$('stStep').innerHTML){$('stStep').innerHTML='';$('stActions').innerHTML='';}
-  if(h!==stLast){$('stProg').innerHTML=h;stLast=h;}
+  if(h!==stLast){$('hudWarn').innerHTML=h;stLast=h;}
 }
 setInterval(stRender,300);
 
@@ -2150,7 +2176,7 @@ function coStepLine(){
   if(c.phase<3){const np=coNextPhase(c.phase);next=np===3?`With the beat`:PH[np].name;}
   else{const lv=Math.min(CO.level,L.length-1);now+=` · ${L[lv]} BPM`;
     next=lv<L.length-1?`${L[lv+1]} BPM${lv+1===L.length-1?' (book speed 🏁)':''}`:c.learned?'Learned 🏆 — keep it fresh':'clean at book speed on another day → learned 🏆';}
-  return `<div class="cstep">Step <b>${n} of ${avail.length}</b> · ${now} <span style="color:#a8a29e">→</span> ${next}</div>`;
+  return `<div class="cstep">Step <b>${n} of ${avail.length}</b> · ${now} <span style="color:#a8a29e">→</span> Next: ${next}</div>`;
 }
 function coGoto(i){
   const c=coRec();if(i===c.phase||i<0)return;
