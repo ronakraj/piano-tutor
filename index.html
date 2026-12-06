@@ -427,7 +427,7 @@ function parseScore(xmlText){
   if(doc.documentElement.nodeName==='score-timewise')throw new Error('Please export "partwise" MusicXML.');
   const title=(doc.querySelector('work-title')||doc.querySelector('movement-title'))?.textContent||'Untitled';
   const parts=[...doc.documentElement.children].filter(n=>n.nodeName==='part');
-  const notes=[],measures=[],clefs={};let staffBase=0;
+  const notes=[],measures=[],clefs={},dirs=[];let staffBase=0;
   parts.forEach((part,pi)=>{
     let divisions=1,fifths=0,beats='4',beatType='4',nstaves=1,tQ=0,prevTime='';
     [...part.children].filter(n=>n.nodeName==='measure').forEach((m,mi)=>{
@@ -442,6 +442,14 @@ function parseScore(xmlText){
           c.querySelectorAll(':scope > clef').forEach(cl=>{clefs[staffBase+(+(cl.getAttribute('number')||1))-1]=cl.querySelector('sign').textContent;});
         }else if(c.nodeName==='backup'){cur-=+q('duration').textContent;}
         else if(c.nodeName==='forward'){cur+=+q('duration').textContent;maxCur=Math.max(maxCur,cur);}
+        else if(c.nodeName==='direction'){
+          const off=+(q('offset')?.textContent||0),t=tQ+(cur+off)/divisions,staff=staffBase+(+(q('staff')?.textContent||1))-1,pl=c.getAttribute('placement')||'';
+          c.querySelectorAll(':scope > direction-type').forEach(dt=>{
+            const dy=dt.querySelector('dynamics');if(dy&&dy.firstElementChild)dirs.push({t,staff,measure:mi,kind:'dyn',text:dy.firstElementChild.nodeName,pl});
+            const w=dt.querySelector('words');if(w&&w.textContent.trim())dirs.push({t,staff,measure:mi,kind:w.getAttribute('enclosure')==='none'?'chord':'words',text:w.textContent.trim(),pl,italic:(w.getAttribute('font-style')==='italic')});
+            const wd=dt.querySelector('wedge');if(wd&&wd.getAttribute('type')!=='stop')dirs.push({t,staff,measure:mi,kind:'words',text:wd.getAttribute('type')==='crescendo'?'cresc.':'dim.',pl:'below',italic:true});
+          });
+        }
         else if(c.nodeName==='note'){
           if(q('grace')||q('cue'))continue;
           const isChord=!!q('chord'),dur=+(q('duration')?.textContent||0);
@@ -460,6 +468,9 @@ function parseScore(xmlText){
             n.name=n.step+(ACC[n.alter]&&n.alter?ACC[n.alter]:'')+n.octave;
             n.pos=n.octave*7+STEP_IDX[n.step];
           }
+          const fg=c.querySelector(':scope > notations fingering');if(fg)n.finger=fg.textContent.trim();
+          if(c.querySelector(':scope > notations fermata'))n.ferm=true;if(c.querySelector(':scope > notations accent'))n.accent=true;if(c.querySelector(':scope > notations staccato'))n.stacc=true;
+          const ly=c.querySelector(':scope > lyric');if(ly){const tx=ly.querySelector('text');if(tx)n.lyric={text:tx.textContent,syl:ly.querySelector('syllabic')?.textContent||'single'};}
           notes.push(n);
         }
       }
@@ -471,7 +482,7 @@ function parseScore(xmlText){
   });
   const used=notes.filter(n=>n.staff<2);
   if(!used.some(n=>!n.rest))throw new Error('No notes found in that file.');
-  return {title,notes:used,measures,clefs};
+  return {title,notes:used,measures,clefs,dirs:dirs.filter(d=>d.staff<2)};
 }
 async function unzipMxl(buf){
   const dv=new DataView(buf),u8=new Uint8Array(buf);let eocd=-1;
@@ -496,29 +507,51 @@ async function unzipMxl(buf){
 // ---------- demo scores ----------
 function buildXML(title,fifths,measures,beats=4){
   const DUR={w:24,h:12,q:6,e:3,t:2},TYPE={w:'whole',h:'half',q:'quarter',e:'eighth',t:'eighth'}; // t = eighth-note triplet
-  const toXml=(str,staff)=>{let total=0,out='';
-    for(const tok of str.trim().split(/\s+/)){
-      const [ps0,d0]=tok.split(':');const tS=ps0[0]==='_',tB=d0.endsWith('~'),ps=ps0.replace(/^_/,''),d=d0.replace('~','');const dot=d.endsWith('.');const base=d.replace('.','');
+  const toXml=(str,staff,lys)=>{let total=0,out='',li=0;
+    for(let tok of str.trim().split(/\s+/)){
+      const fm=/\{([^}]*)\}$/.exec(tok);const fings=fm?fm[1].split('/'):[];if(fm)tok=tok.slice(0,fm.index);const [ps0,d0]=tok.split(':');const tS=ps0[0]==='_',tB=d0.endsWith('~'),ps=ps0.replace(/^_/,''),d=d0.replace('~','');const dot=d.endsWith('.');const base=d.replace('.','');
       const dur=DUR[base]*(dot?1.5:1);total+=dur;
       ps.split('+').forEach((p,i)=>{
         out+='<note>'+(i?'<chord/>':'');
         if(p==='r')out+='<rest/>';else{const m=/^([A-G])([#b]?)(\d)$/.exec(p);
           out+=`<pitch><step>${m[1]}</step>${m[2]?`<alter>${m[2]==='#'?1:-1}</alter>`:''}<octave>${m[3]}</octave></pitch>`;}
-        out+=`<duration>${dur}</duration>${tS?'<tie type="stop"/>':''}${tB?'<tie type="start"/>':''}<type>${TYPE[base]}</type>${dot?'<dot/>':''}${base==='t'?'<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>':''}<staff>${staff}</staff></note>`;
+        let ext='';const fi=(fings[i]||'').replace(/[^0-9]/g,''),mk=(fings.join('/').match(/[F>s]/g)||[]);let nt='';
+        if(fi)nt+=`<technical><fingering>${fi}</fingering></technical>`;
+        if(!i){if(mk.includes('F'))nt+='<fermata/>';if(mk.includes('>')||mk.includes('s'))nt+=`<articulations>${mk.includes('>')?'<accent/>':''}${mk.includes('s')?'<staccato/>':''}</articulations>`;}
+        if(nt)ext+=`<notations>${nt}</notations>`;
+        if(!i&&p!=='r'&&!tS&&lys){const w=lys[li++];if(w&&w!=='_'){const cont=w.endsWith('-'),prev=li>1&&(lys[li-2]||'').endsWith('-');
+          ext+=`<lyric number="1"><syllabic>${prev?(cont?'middle':'end'):(cont?'begin':'single')}</syllabic><text>${esc(w.replace(/-$/,'').replace(/~/g,' '))}</text></lyric>`;}}
+        out+=`<duration>${dur}</duration>${tS?'<tie type="stop"/>':''}${tB?'<tie type="start"/>':''}<type>${TYPE[base]}</type>${dot?'<dot/>':''}${base==='t'?'<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>':''}<staff>${staff}</staff>${ext}</note>`;
       });}
     return [out,total];};
   let x=`<?xml version="1.0"?><score-partwise><work><work-title>${title}</work-title></work><part-list><score-part id="P1"/></part-list><part id="P1">`;
   let curB=beats; // a measure may set b (beats) to change the time signature
+  const AN=(typeof ANN!=='undefined'&&ANNK&&ANN[ANNK])||{}; // book markings for this song, by bar number
+  measures=measures.map((m,i)=>{const a=AN[i+1];if(!a)return m;const o=Object.assign({},m,a);
+    const fz=(str,f)=>{if(!f)return str;const fs=f.trim().split(/\s+/);return str.trim().split(/\s+/).map((t,j)=>fs[j]&&fs[j]!=='.'&&!t.startsWith('r')?t+'{'+fs[j]+'}':t).join(' ');};
+    o.rh=fz(o.rh,a.frh);o.lh=fz(o.lh,a.flh);return o;});
   measures.forEach((m,i)=>{
-    const [r,tot]=toXml(m.rh,1),[l]=toXml(m.lh,2);
+    let lys=m.ly?m.ly.trim().split(/\s+/):null,rhHas=/[A-G]/.test(m.rh),onL=m.lyOn==='lh'||(!rhHas&&lys);let lyR=onL?null:lys,lyL=onL?lys:null;
+    if(lys&&m.lyOn==='both'){ // syllables follow the melody back and forth between the hands, in time order
+      const ev=(str,st)=>{let t=0;const o=[];str.trim().split(/\s+/).forEach(tok=>{const tk=tok.replace(/\{[^}]*\}$/,''),[ps,d]=tk.split(':');const dd=d.replace('~','');const b=DUR[dd.replace('.','')]*(dd.endsWith('.')?1.5:1);
+        if(!ps.startsWith('r')&&!ps.startsWith('_'))o.push({t,st});t+=b;});return o;};
+      const all=[...ev(m.rh,'r'),...ev(m.lh,'l')].sort((a,b)=>a.t-b.t||(a.st<b.st?-1:1));lyR=[];lyL=[];
+      all.forEach((e,k)=>(e.st==='r'?lyR:lyL).push(lys[k]||'_'));}
+    const [r,tot]=toXml(m.rh,1,lyR),[l]=toXml(m.lh,2,lyL);
+    let dx='';
+    (m.dyn||'').trim().split(/\s+/).filter(Boolean).forEach(d=>{const [v,b]=d.split('@');dx+=`<direction placement="below"><direction-type><dynamics><${v}/></dynamics></direction-type>${b?`<offset>${Math.round(+b*6)}</offset>`:''}<staff>${m.dynOn==='lh'?2:1}</staff></direction>`;});
+    (m.ch||'').trim().split(/\s+/).filter(Boolean).forEach(c=>{const [v,b]=c.split('@');dx+=`<direction placement="above"><direction-type><words font-weight="normal" enclosure="none">${esc(v)}</words></direction-type>${b?`<offset>${Math.round(+b*6)}</offset>`:''}<staff>1</staff></direction>`;});
+    if(m.txt)[].concat(m.txt).forEach(w=>{const [v,b]=w.split('@');const above=!/^(cresc|dim|decresc|rit|a tempo|legato|simile)/i.test(v);
+      dx+=`<direction placement="${above?'above':'below'}"><direction-type><words${above?'':' font-style="italic"'}>${esc(v)}</words></direction-type>${b?`<offset>${Math.round(+b*6)}</offset>`:''}<staff>1</staff></direction>`;});
     x+=`<measure number="${i+1}">`;
     if(i===0&&m.b)curB=m.b;
     if(i>0&&m.b&&m.b!==curB){curB=m.b;x+=`<attributes><time><beats>${curB}</beats><beat-type>4</beat-type></time></attributes>`;}
     if(i===0)x+=`<attributes><divisions>6</divisions><key><fifths>${fifths}</fifths></key><time><beats>${curB}</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign></clef><clef number="2"><sign>F</sign></clef></attributes>`;
-    x+=r+`<backup><duration>${tot}</duration></backup>`+l+'</measure>';
+    x+=dx+r+`<backup><duration>${tot}</duration></backup>`+l+'</measure>';
   });
-  return x.replace(/&(?!amp;)/g,'&amp;')+'</part></score-partwise>';
+  return x.replace(/&(?!(amp|lt|gt|quot|apos);)/g,'&amp;')+'</part></score-partwise>';
 }
+let ANNK=null;
 const shiftOct=(s,o)=>s.replace(/([A-G][#b]?)(\d)/g,(m,p,n)=>p+(+n+o)),up8=s=>shiftOct(s,1),dn8=s=>shiftOct(s,-1);
 const DEMOS={
   // p.23 pieces end with repeat dots; the app has no repeat support, so the repeat is written out (played twice)
@@ -978,6 +1011,94 @@ saintsboth:()=>{const C='C3+E3+G3',G7='B2+F3+G3',F='C3+F3+A3',c='C4+E4+G4',g='B3
     {rh:'C4+E4+G4:w',lh:'C3:w'},{rh:'C4+F4+A4:w',lh:'F2:w'},
     {rh:'B3+D4+G4:w',lh:'G2:w'},{rh:'C4+E4+G4:w',lh:'C3+G3:w'}])
 };
+Object.keys(DEMOS).forEach(k=>{const f=DEMOS[k];DEMOS[k]=(...a)=>{ANNK=k;try{return f(...a);}finally{ANNK=null;}};});
+// book markings (tempo, dynamics, chord symbols, fingering, fermatas, lyrics) by bar number, from Alfred's pages
+const ANN={
+ode13:{1:{frh:'3 3 4 5'},2:{frh:'5 4 3 2'},3:{frh:'1 1 2 3'},4:{frh:'3 2 2'},5:{frh:'3 3 4 5'},6:{frh:'5 4 3 2'},7:{frh:'1 1 2 3'},8:{frh:'2 1 1'}},
+aura:{1:{flh:'5 2 3 2',ly:"As the black- bird"},2:{flh:'1 4 1',ly:'in the Spring,'},3:{flh:'2 3 4 3',ly:"'neath the wil- low"},4:{flh:'2',ly:'tree'},
+  5:{flh:'5 2 3 2',ly:'sat and piped, I'},6:{flh:'1 4 1',ly:'heard him sing,'},7:{flh:'2 3 4 3',ly:'sing- ing "Au- ra'},8:{flh:'2',ly:'Lee."'}},
+hatdance:{1:{flh:'1 3'},3:{flh:'4 3 2 4'},4:{flh:'3 5'},5:{frh:'5 3'},7:{frh:'2 3 4 2'},8:{frh:'1'}},
+lightly:{1:{frh:'5'},5:{flh:'1'}},
+rhody:{1:{frh:'3'},5:{flh:'1'}},
+claire:{1:{dyn:'p',frh:'1'}},
+tisket:{1:{dyn:'mf',dynOn:'lh',flh:'1'},5:{flh:'2'}},
+wenceslas:{1:{txt:'Moderately fast',dyn:'f',frh:'4',ly:'Good King Wen- ces-'},2:{ly:"las look'd out,"},3:{frh:'2',ly:'On the feast of'},4:{ly:'Ste- phen,'},
+  5:{dyn:'f',dynOn:'lh',flh:'2',ly:'When the snow lay'},6:{ly:'round a- bout,'},7:{flh:'4',ly:'Deep and crisp and'},8:{ly:'e- ven.'}},
+jingle:{1:{txt:'Merrily',dyn:'f',frh:'3',flh:'5/1',ly:'Jin- gle, bells!'},2:{ly:'Jin- gle, bells!'},3:{ly:'Jin- gle all the'},4:{ly:'way!'},
+  5:{frh:'4',flh:'4/1',ly:'Oh, what fun it'},6:{ly:'is to ride a'},7:{ly:'one- horse o- pen'},8:{ly:'sleigh! _'},
+  9:{frh:'3',flh:'5/1',ly:'Jin- gle, bells!'},10:{ly:'Jin- gle, bells!'},11:{ly:'Jin- gle all the'},12:{ly:'way!'},
+  13:{frh:'4',flh:'4/1',ly:'Oh, what fun it'},14:{ly:'is to ride a'},15:{frh:'5 . 4 2',flh:'4/1',ly:'one- horse o- pen'},16:{ly:'sleigh!'}},
+harm45:{1:{dyn:'mf'}},
+brotherjohn:{1:{txt:'Moderately fast',dyn:'p',frh:'1',flh:'5/3/1',ly:'Are you sleep- ing,'},2:{ly:'Are you sleep- ing,'},3:{frh:'3',ly:'Broth- er John?'},4:{ly:'Broth- er John?'},
+  5:{dyn:'f',frh:'5 4 3',ly:'Time for break- fast!'},6:{ly:'Time for break- fast!'},7:{frh:'1',flh:'. 1',ly:'Please come~on!'},8:{ly:'Please come~on!'}},
+merrily:{1:{txt:'Merrily',dyn:'mf',ch:'C',frh:'3',flh:'5/3/1'},3:{ch:'G7',flh:'5/2/1'},4:{ch:'C',flh:'5/3/1'},5:{frh:'3'},7:{ch:'G7'},8:{ch:'C'}},
+largo:{1:{txt:'Slow',dyn:'mf',ch:'C',frh:'3',flh:'5/3/1'},3:{ch:'G7',flh:'5/2/1'},5:{ch:'C',frh:'3'},7:{ch:'G7'},8:{ch:'C'}},
+maryann:{1:{txt:'Moderately fast',dyn:'mf',dynOn:'lh',flh:'3'},4:{dyn:'p',ch:'G7',frh:'1/4/5'},5:{flh:'4'},6:{flh:'5 4'},8:{ch:'C',frh:'1/3/5'},9:{flh:'3'},12:{ch:'G7'},13:{flh:'4'},14:{flh:'5 4'},16:{ch:'C'}},
+rockets:{1:{txt:'Moderately fast',dyn:'f',flh:'5'},2:{frh:'1'},3:{ch:'G7',flh:'5/2/1'},4:{ch:'C',flh:'5/3/1'},5:{dyn:'p',flh:'5'},6:{frh:'1'},7:{ch:'G7'},8:{ch:'C'}},
+warmupcgf:{1:{dyn:'mf',dynOn:'lh',ch:'C',flh:'5/3/1'},2:{ch:'G7',flh:'5/2/1'},3:{ch:'C',flh:'5/3/1'},4:{ch:'F',flh:'5/2/1'},5:{ch:'C',flh:'5/3/1'}},
+burden:{1:{txt:'Rhythmically',dyn:'mf',dynOn:'lh',flh:'. 5 3 2'}},
+lovesomebody:{1:{txt:'Happily',dyn:'f',frh:'1'},2:{frh:'2 3 4',flh:'2/1 3/1 4/1'},4:{frh:'4 3 2',flh:'4/1 3/1 2/1'},5:{frh:'1'},7:{frh:'3'},9:{dyn:'p',txt:'2nd time p'}},
+moneycant:{1:{txt:'March time',dyn:'f',frh:'5 . 4'},2:{frh:'3',flh:'5/1'},3:{frh:'. . 2'},4:{frh:'1',flh:'3/1'},5:{frh:'1'},6:{flh:'2/1'},9:{dyn:'p'},15:{dyn:'f'}},
+cuckoo:{1:{txt:'Happily',dyn:'mf',ch:'G',frh:'5',flh:'5/3/1'},3:{ch:'D7',flh:'5/2/1'},4:{ch:'G'},5:{ch:'G',frh:'5'},7:{ch:'D7'},8:{ch:'G'},9:{ch:'D7',frh:'2'},11:{ch:'G'},13:{frh:'5'},15:{ch:'D7'},16:{ch:'G'}},
+lizajane:{1:{txt:'Moderately fast',dyn:'mf',dynOn:'lh',flh:'3 5',ly:'Got a gal in'},2:{flh:'3 1',ly:'Bal- ti- more;'},3:{dyn:'f',frh:'3',flh:'5/3/1',ly:"Li'l Li- za"},4:{ly:'Jane!'},
+  5:{dyn:'mf',dynOn:'lh',flh:'3',ly:'Four- teen kids, ex-'},6:{ly:"pec- tin' more;"},7:{dyn:'f',frh:'3',ly:"Li'l Li- za"},8:{ly:'Jane!'},
+  9:{dyn:'mf',dynOn:'lh',ly:'If my Li- za'},10:{ly:'you should see;'},11:{dyn:'f',ly:"Li'l Li- za"},12:{ly:'Jane!'},
+  13:{dyn:'mf',dynOn:'lh',ly:'Send her to me'},14:{ly:'C. O. D.;'},15:{dyn:'f',ly:"Li'l Li- za"},16:{ly:'Jane!'}},
+browneyes:{1:{txt:'Moderately fast',dyn:'mf',ch:'G',frh:'3',flh:'5/3/1'},3:{ch:'C'},5:{ch:'G',frh:'3'},7:{ch:'D7'},9:{ch:'G',frh:'3'},11:{ch:'C'},13:{ch:'D7',frh:'5'},15:{ch:'G'}},
+goodmorning:{1:{txt:'Happily',dyn:'mf',dynOn:'lh',flh:'. 4',ly:'Good'},2:{ly:'morn- ing to'},3:{frh:'. 4/5',lyOn:'both',ly:'you! _ Good'},4:{frh:'. . 2',flh:'3',lyOn:'both',ly:'morn- ing to'},
+  5:{frh:'. 3/5',lyOn:'both',ly:'you! _ Good'},6:{frh:'5',ly:'morn- ing, Dear'},7:{frh:'. . 4',flh:'2 F',lyOn:'both',ly:'___! _ _ Good'},8:{ly:'morn- ing to'},9:{frh:'. F',flh:'F',lyOn:'lh',ly:'you!'}},
+birthday:{1:{txt:'Happily',dyn:'mf',dynOn:'lh',flh:'. 4',ly:'Hap- py'},2:{ly:'Birth- day to'},3:{frh:'. 4/5',lyOn:'both',ly:'you! _ Hap- py'},4:{frh:'. . 2',flh:'3',lyOn:'both',ly:'Birth- day to'},
+  5:{frh:'. 3/5',lyOn:'both',ly:'you! _ Hap- py'},6:{frh:'5',ly:'Birth- day, Dear'},7:{frh:'. . 4',flh:'2 F',lyOn:'both',ly:'___! _ _ Hap- py'},8:{ly:'Birth- day to'},9:{frh:'. F',flh:'F',lyOn:'lh',ly:'you!'}},
+shoofly:{1:{txt:'Brightly',dyn:'mf',frh:'3 . 1'}},
+skiplou:{1:{txt:'Brightly',dyn:'mf',frh:'3 . 1',ly:'Lost my part- ner,'},2:{frh:'3 . . 5',ly:'Skip to my Lou!'},3:{frh:'2 . 1',ly:'Lost my part- ner,'},4:{frh:'2 . . 4',ly:'Skip to my Lou!'},
+  5:{frh:'3',ly:'Lost my part- ner,'},6:{frh:'. . . F',ly:'Skip to my Lou!'},7:{frh:'2 3 4 3',ly:'Skip to my Lou, my'},8:{ly:"dar- lin'!"}},
+needprayer:{1:{txt:'Rhythmically, not too fast',dyn:'mf'}},
+alouette:{1:{txt:'Brightly',dyn:'f',ch:'C',frh:'1',flh:'5/3/1'},2:{ch:'G7 C@3',frh:'2'},3:{dyn:'p',ch:'C'}},
+lavender:{1:{txt:'Moderately fast',dyn:'mf',frh:'1 5'}},
+kumbaya:{1:{txt:['Moderately slow','2nd time both hands 8va'],dyn:'mf',frh:'1 3'}},
+londonbridge:{1:{txt:['Brightly','2nd time play RH 8va'],dyn:'f',frh:'4 5 4 3'}},
+michael:{1:{txt:'Moderately slow',dyn:'mf',frh:'. 1 2',ly:'Mich- ael,'},2:{frh:'4',ly:'row the boat a-'},3:{frh:'. 2',ly:'shore, Al- le-'},4:{flh:'5/2',ly:'lu-'},5:{dyn:'mf@2',dynOn:'lh',lyOn:'both',ly:'_ ia! Mich- ael,'},
+  6:{ly:'row the boat a-'},7:{ly:'shore, Al- le-'},8:{frh:'4',ly:'lu- _'},9:{ly:'ia! Sis- ter,'},10:{ly:'help to trim the'},11:{ly:'sail, Al- le-'},12:{ly:'lu-'},13:{lyOn:'both',ly:'_ ia! Sis- ter,'},
+  14:{ly:'help to trim the'},15:{ly:'sail, Al- le-'},16:{ly:'lu- _'},17:{ly:'ia!'}},
+blowman:{1:{txt:'Moderately fast',dyn:'f',frh:'. 4',ly:'Come'},2:{ly:'all ye young'},3:{frh:'2 1 2',ly:'fel- lows who'},4:{frh:'4',ly:'fol- low the'},5:{frh:'. 1 2',ly:'sea, Sing- ing'},6:{frh:'4',ly:'"Way!'},7:{ly:'Hey!'},
+  8:{frh:'3',ly:'Blow the man'},9:{frh:'1',ly:'down!" And'},10:{ly:'please pay at-'},11:{frh:'3',ly:'ten- tion and'},12:{ly:'lis- ten to'},13:{frh:'F',flh:'F',ly:'me;'},14:{frh:'4',ly:'Give us some'},15:{ly:'time to'},16:{txt:'ritardando',ly:'blow the man'},17:{ly:'down!'}},
+lullaby:{1:{txt:'Andante',dyn:'p'}},
+joyworld:{1:{txt:'Joyfully',dyn:'f'}},
+cockles:{1:{txt:'Moderately slow',dyn:'mf',flh:'. 1',ly:'In'},2:{dyn:'p',dynOn:'lh',frh:'1',flh:'5/3/1',ly:"Dub- lin's fair"},3:{ly:'cit- y where'},4:{ly:'girls are so'},5:{ly:'pret- ty I'},6:{ly:'first set my'},7:{ly:'eyes on sweet'},8:{ly:'Mol- ly Ma-'},
+  9:{lyOn:'both',ly:'_ lone, She'},10:{frh:'1',ly:'wheeled a wheel-'},11:{ly:'bar- row through'},12:{ly:'streets broad and'},13:{ly:'nar- row, Cry- ing'},14:{ly:'"Cock- les and'},15:{ly:'mus- sels, a-'},16:{txt:'ritardando',ly:'live, a- live-'},17:{frh:'F',flh:'. F',ly:'o!"'}},
+oldsmoky:{1:{txt:['Moderately slow','Extended position'],dyn:'mf',frh:'. 1'},2:{frh:'. 2 3'},3:{frh:'5'},4:{frh:'3'}},
+cancan:{1:{txt:'Brightly',dyn:'f',frh:'1'}},
+marines:{1:{txt:'Moderate march tempo',dyn:'f'}},
+brownjug:{1:{txt:'Moderately fast',dyn:'mf'}},
+auldlang:{1:{txt:'Moderately slow',dyn:'mf',frh:'. 1',ly:'Should'},2:{frh:'2',flh:'5/3/1',ly:'auld ac- quaint- ance'},3:{flh:'5/2/1',ly:'be for- got, And'},4:{frh:'1 . 2 4',ly:'nev- er brought to'},5:{ly:'mind? Should'},6:{frh:'4 2 . 1',ly:'auld ac- quaint- ance'},
+  7:{frh:'3',ly:'be for- got, And _'},8:{ly:'days of auld lang'},9:{dyn:'f@3',frh:'4 5',ly:'syne? For'},10:{ly:'auld _ lang _'},11:{ly:'syne, my dear, For'},12:{ly:'auld _ lang _'},13:{dyn:'mf@3',ly:"syne; We'll"},14:{ly:'take a cup of'},15:{frh:'3',ly:'kind- ness yet, For _'},16:{ly:'auld _ lang _'},17:{frh:'F',ly:'syne.'}},
+solemio:{1:{txt:'Moderately slow',dyn:'f'}},
+jericho:{1:{txt:'Moderately fast',dyn:'mf'}},
+greensleeves:{1:{txt:'Moderately slow',dyn:'mp'}},
+godownmoses:{1:{txt:'Moderately slow',dyn:'p',frh:'. 1',ly:'When'},2:{frh:'5',ly:'Is- rael was in'},3:{ly:"E- gypt's land,"},4:{frh:'2 . 4',ly:'Let my peo- ple'},5:{dyn:'mf@3',ly:'go! Op-'},6:{ly:'pressed so hard they'},7:{ly:'could not stand,'},8:{frh:'2',ly:'Let my peo- ple'},9:{dyn:'p',ly:'go!'},
+  10:{dyn:'f',frh:'1',ly:'Go down,'},11:{frh:'4',ly:'Mo- ses,'},12:{frh:'5',ly:"'Way down in"},13:{ly:"E- gypt's land, _"},14:{dyn:'mf',ly:'Tell old'},15:{ly:'Pha- raoh,'},16:{frh:'2',ly:'Let my peo- ple'},17:{dyn:'p',ly:'go.'}},
+raisins:{1:{txt:'Moderately',dyn:'mf',ch:'Dm',frh:'1 3'}},
+wholeworld:{1:{txt:'Moderately & rhythmically',dyn:'mf'}},
+entertainer:{1:{txt:['Not fast!','8va'],dyn:'f'}},
+amazinggrace:{1:{txt:['Moderately slow','legato, with feeling'],dyn:'p'}},
+saintsboth:{1:{txt:'March time',dyn:'f'}},
+dueling:{1:{dyn:'mf'}},
+};
+// Saints: pickup + 15 body bars, written-out repeat
+(()=>{const ly=['Oh, when the','Saints','go march- ing','in,','Oh, when the','Saints go','march- ing','in,','How I','want to','join that','num- ber,','When the','Saints go','march- ing','in!'];
+  const ch={2:'C',8:'G7',10:'C',12:'F',14:'C',15:'G7',16:'C'},A={};
+  ly.forEach((l,i)=>{const b=i+1;A[b]={ly:l};if(ch[b])A[b].ch=ch[b];if(b>1){A[b+16]={ly:l};if(ch[b])A[b+16].ch=ch[b];}});
+  A[17]={ly:'Oh, when the'};A[33]={ly:'_'};
+  Object.assign(A[1],{txt:'March time',dyn:'f',frh:'. 1 3 4'});Object.assign(A[2],{frh:'5',flh:'. 5/3/1'});Object.assign(A[9],{frh:'. . 3'});Object.assign(A[13],{frh:'. 3'});
+  ANN.saints=A;})();
+// Scarborough Fair: 2 intro bars, the tune (19 bars), the tune again 8va, ending
+(()=>{const ly=['Are you',"goin' to",'Scar- bor- ough','fair?','Pars- ley,','sage, Rose-','mar- y and','thyme.','Re-','mem- ber','me to','one who lives','there.','_','She was','once a','true love of','mine.','_'];
+  const A={1:{txt:'Moderately slow',dyn:'p',dynOn:'lh',flh:'5 3 1'}};
+  ly.forEach((l,i)=>{A[3+i]={ly:l};A[22+i]={ly:l};});
+  Object.assign(A[3],{dyn:'mp',frh:'1'});Object.assign(A[11],{dyn:'mf@2'});Object.assign(A[17],{dyn:'p'});Object.assign(A[22],{dyn:'mp',txt:'2nd time 8va'});Object.assign(A[30],{dyn:'mf@2'});Object.assign(A[36],{dyn:'p'});
+  A[41]={dyn:'pp',txt:'ritard.'};A[42]={frh:'F'};ANN.scarborough=A;})();
+
+
 
 // ---------- layout & rendering ----------
 const W=1000,L=20,R=20,HS=5; // half-space
@@ -1006,7 +1127,8 @@ function layoutScore(sc){
     m.cols=ts.map((t,i)=>{
       const next=i+1<ts.length?ts[i+1]:m.startQ+m.lenQ;const gap=Math.max(.125,next-t);
       const acc=mn.some(n=>+n.t.toFixed(4)===t&&n.showAcc);
-      return {t,w:Math.min(90,Math.max(38,30+16*gap))+(acc?10:0)};
+      const ly=mn.filter(n=>+n.t.toFixed(4)===t&&n.lyric).reduce((a,n)=>Math.max(a,n.lyric.text.length*7.5+14),0);
+      return {t,w:Math.max(ly,Math.min(90,Math.max(38,30+16*gap))+(acc?10:0))};
     });
     m.width=m.cols.reduce((s,c)=>s+c.w,0)+30;
     const pm=sc.measures[mi-1];m.tchg=!!pm&&(m.beats+'/'+m.beatType)!==(pm.beats+'/'+pm.beatType);if(m.tchg)m.width+=24;
@@ -1021,9 +1143,9 @@ function layoutScore(sc){
     else if(row.w+m.width>avail){row={ms:[mi]};row.pre=prefix(m,m.showTime);row.w=row.pre+m.width;systems.push(row);}
     else{row.ms.push(mi);row.w+=m.width;}
   });
-  const SYSH=250;
+  const SYSH=(sc.notes.some(n=>n.lyric)||sc.dirs&&sc.dirs.length)?280:250;
   systems.forEach((s,i)=>{
-    s.y=i*SYSH;s.tb=s.y+95;s.bb=s.y+205; // bottom lines of treble & bass
+    s.y=i*SYSH;s.tb=s.y+95;s.bb=s.y+SYSH-45; // bottom lines of treble & bass
     const avail=W-L-R;const sum=s.ms.reduce((t,mi)=>t+sc.measures[mi].width,0);
     let scale=(avail-s.pre)/sum;if(i===systems.length-1)scale=Math.min(scale,1.25);
     s.scale=Math.max(1,scale);s.end=L+s.pre+sum*s.scale;
@@ -1088,11 +1210,42 @@ function renderScore(){
     const x2=nx&&nx.sys===n.sys?nx.x:n.x+26;
     el('path',{d:`M${n.x} ${y} Q${(n.x+x2)/2} ${y+10} ${x2} ${y}`,stroke:'#555',fill:'none','stroke-width':1.3},svg);
   });
+  drawAnnotations(svg,sc,systems);
   svg.appendChild(S.ghostG=el('g',{},svg));
   S.labelG=el('g',{},svg);drawLabels();
   markMeasures();
 }
 
+function drawAnnotations(svg,sc,systems){
+  const ink='#2b2620',serif="Georgia,'Times New Roman',serif";
+  // lyrics: between the staves, under the melody
+  sc.notes.forEach(n=>{if(!n.lyric||n.sys===undefined)return;const sys=systems[n.sys],y=sys.tb+(sys.bb-sys.tb)*.42;
+    const t=el('text',{x:n.x,y,'font-size':13,'text-anchor':'middle',fill:'#3f3a33','font-family':'Inter,system-ui,sans-serif',class:'lyr'},svg);t.textContent=n.lyric.text;
+    if(n.lyric.syl==='begin'||n.lyric.syl==='middle'){const nx=sc.notes.find(o=>o.lyric&&o.t>n.t&&o.staff===n.staff);if(nx&&nx.sys===n.sys){const hx=(n.x+nx.x)/2;el('line',{x1:hx-3,x2:hx+3,y1:y-4,y2:y-4,stroke:'#78716c'},svg);}}});
+  // fingering: above the treble notes, below the bass notes
+  const byCol={};sc.notes.forEach(n=>{if(n.finger&&n.sys!==undefined){const k=n.staff+'|'+n.t.toFixed(4);(byCol[k]=byCol[k]||[]).push(n);}});
+  Object.values(byCol).forEach(g=>{const n0=g[0],sys=systems[n0.sys],st=n0.staff;g.sort((a,b)=>b.pos-a.pos);
+    if(st===0){const top=Math.min(sys.tb-48,...g.map(n=>yAt(sys,0,n.pos)-40));g.forEach((n,i)=>{const t=el('text',{x:n0.x,y:top-(g.length-1-i)*11,'font-size':11,'font-weight':700,'text-anchor':'middle',fill:ink,class:'fing'},svg);t.textContent=n.finger;});}
+    else{const bot=Math.max(sys.bb+16,...g.map(n=>yAt(sys,1,n.pos)+44));g.forEach((n,i)=>{const t=el('text',{x:n0.x,y:bot+i*11,'font-size':11,'font-weight':700,'text-anchor':'middle',fill:ink,class:'fing'},svg);t.textContent=n.finger;});}});
+  // fermatas, accents, staccatos
+  sc.notes.forEach(n=>{if(n.sys===undefined||!(n.ferm||n.accent||n.stacc))return;const sys=systems[n.sys],y=yAt(sys,n.staff,n.pos);
+    if(n.ferm){const fy=n.staff===0?Math.min(sys.tb-44,y-40):Math.max(sys.bb+14,y+40),up=n.staff===0;
+      el('path',{d:up?`M${n.x-9} ${fy} a9 9 0 0 1 18 0`:`M${n.x-9} ${fy} a9 9 0 0 0 18 0`,stroke:ink,fill:'none','stroke-width':1.6},svg);el('circle',{cx:n.x,cy:fy+(up?-2:2),r:1.8,fill:ink},svg);}
+    if(n.accent){const ay=n.staff===0?y+14:y-14;el('path',{d:`M${n.x-6} ${ay-3} L${n.x+6} ${ay} L${n.x-6} ${ay+3}`,stroke:ink,fill:'none','stroke-width':1.4},svg);}
+    if(n.stacc){el('circle',{cx:n.x,cy:n.staff===0?y+11:y-11,r:1.8,fill:ink},svg);}
+  });
+  // dynamics, tempo and other words
+  (sc.dirs||[]).forEach(d=>{const m=sc.measures[d.measure];if(!m||m.x0===undefined)return;
+    const pn=sc.notes.filter(n=>n.measure===d.measure&&n.sys!==undefined&&n.x!==undefined&&!n.rest).sort((p,q)=>p.t-q.t);
+    const at=pn.filter(n=>n.t>=d.t-.01&&(d.kind!=='dyn'||n.staff===d.staff)).slice(0,1);if(!at.length&&pn.length)at.push(pn.find(n=>n.t>=d.t-.01)||pn[pn.length-1]);
+    const sys=systems[(at[0]||{}).sys];if(!sys)return;
+    const x=at.length?at[0].x:m.x0+16;
+    if(d.kind==='dyn'){const t=el('text',{x:x-16,y:d.staff?sys.bb-46:sys.tb+26,'font-size':19,'font-style':'italic','font-weight':700,'text-anchor':'middle',fill:ink,'font-family':serif,class:'dyn'},svg);t.textContent=d.text;}
+    else if(d.kind==='chord'){const t=el('text',{x:x-4,y:sys.tb-56,'font-size':14,fill:ink,'font-family':serif},svg);t.textContent=d.text;}
+    else if(d.pl==='below'||d.italic){const t=el('text',{x:x+10,y:sys.tb+26,'font-size':13,'font-style':'italic',fill:ink,'font-family':serif},svg);t.textContent=d.text;}
+    else{const t=el('text',{x:(at.length?x:m.x0)+2,y:sys.tb-62,'font-size':14,'font-weight':700,fill:ink,'font-family':'Inter,system-ui,sans-serif'},svg);t.textContent=d.text;}
+  });
+}
 function drawColumn(svg,sys,sc,mi,col,placed){
   const si=S.systems.indexOf(sys);
   const here=sc.notes.filter(n=>n.measure===mi&&+n.t.toFixed(4)===col.t);
