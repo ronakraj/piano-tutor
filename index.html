@@ -181,7 +181,7 @@ main{padding:0}
 .bpm{font-size:12px!important;color:#78716c!important}.bpm input{width:58px;min-height:32px;padding:2px 6px}
 #tools:not(.met-on) .bpm{display:none!important}
 .tbtn{display:inline-flex;align-items:center;gap:6px;border:none;background:none;color:#3f3a33;font-size:13px;font-weight:500;padding:0 9px;min-height:38px}
-.fctl{display:inline-flex;align-items:center}
+.fctl{display:inline-flex;align-items:center}.fctl[hidden]{display:none!important}
 body.coach #handBtns,body.coach #metTog,body.coach .bpm{opacity:.6;pointer-events:none}
 #scoreWrap{margin:14px auto 0;max-width:1160px;width:calc(100% - 28px);border:none;border-radius:2px;box-shadow:0 1px 3px rgba(60,40,10,.14)}
 #dock{max-width:1160px;margin:0 auto;padding:10px 14px 4px}
@@ -210,7 +210,7 @@ body.coach #handBtns,body.coach #metTog,body.coach .bpm{opacity:.6;pointer-event
 #stActions .cact{display:flex;align-items:center;gap:4px;margin:0;padding:0;border:none;flex-wrap:wrap}
 #stActions .cact button{border:none;background:none;color:#57534e;font-size:13px;font-weight:500;padding:0 10px;min-height:40px;border-radius:4px;cursor:pointer}
 #stActions .cact button:hover{background:#f5f2ec}
-#stActions .cact #coTestOut{background:#9a3412;color:#fff;font-weight:600;padding:0 16px;min-height:38px}
+#stActions .cact #ctPause{min-width:96px}#stActions .cact #coTestOut{background:#9a3412;color:#fff;font-weight:600;padding:0 16px;min-height:38px}
 #stActions .cact #coOver.warn{color:#b91c1c;background:#fef2f2}
 #navPane{left:0;right:auto;width:280px;max-width:86vw;background:#1c1917;color:#e7e5e4;transform:translateX(-105%);display:flex;flex-direction:column;gap:4px;padding:14px 12px calc(14px + env(safe-area-inset-bottom));box-shadow:4px 0 24px rgba(0,0,0,.25)}
 #navPane.open{transform:none}
@@ -320,7 +320,7 @@ body:not(.coach) #hud #feedback{border-top:none!important}
     <label class="tog" title="Show note names on the notes"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>Note names <input type="checkbox" id="names"></label>
     <label class="tog" title="Show the on-screen keyboard"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v8M12 5v8M16 5v8M8 13v6M12 13v6M16 13v6"/></svg>Keyboard <input type="checkbox" id="showKb" checked></label>
     <span style="flex:1"></span>
-    <span class="free fctl"><button id="btnRestart" class="tbtn"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg>Restart</button><button id="btnBack" class="tbtn" aria-label="Back one step"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button id="btnSkip" class="tbtn" aria-label="Skip one step"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></span>
+    <span class="free fctl" hidden><button id="btnRestart" class="tbtn"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg>Restart</button><button id="btnBack" class="tbtn" aria-label="Back one step"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button id="btnSkip" class="tbtn" aria-label="Skip one step"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></span>
     <span id="modeBtns" class="seg" role="group" aria-label="Mode"><button data-mode="coach">Coach</button><button data-mode="free" title="Free practice">Free</button></span>
   </div>
 
@@ -358,6 +358,7 @@ body:not(.coach) #hud #feedback{border-top:none!important}
   <button class="nav" id="navWarm"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 12V6a1.5 1.5 0 0 1 3 0v5M10 11V4.5a1.5 1.5 0 0 1 3 0V11M13 11V5.5a1.5 1.5 0 0 1 3 0V13M16 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2.5-4a1.5 1.5 0 0 1 2.5-1.6L7 14"/></svg>Warm-up<span id="navWarmTick" style="margin-left:auto;color:#4ade80"></span></button>
   <button class="nav" id="navTest"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Test whole song</button>
   <button class="nav" id="navTime"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Practice time</button>
+  <button class="nav" id="navReset"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg>Reset song progress</button>
   <button class="nav" id="btnWords"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>Music words</button>
   <button class="nav" id="btnMore"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Settings</button>
   <span style="flex:1"></span>
@@ -1434,6 +1435,7 @@ function describeMiss(played,st){
 function noteOn(m){
   down.add(m);
   if(!S||!S.steps||PB.on)return;
+  if(!coachOn()&&S.paused)frResume();
   if(coachOn()&&CO.mode==='pause'){if(Date.now()-CO.pauseAt>1200)coContinue();return;}
   if(coachOn()&&(CO.mode==='listen'||CO.mode==='paused'))return;
   keyMark.set(m,'pend');
@@ -2177,12 +2179,11 @@ function coShow(sayTxt,sub,btns,note,chip){
   const ladder=c.phase===3?`<div class="cfoot">BPM ${L.map((b,i)=>`<span class="${i===CO.level?'cur':''}">${b}${i===L.length-1?'🏁':''}</span>`).join(' › ')} ${CO.level>0?'<button class="link" id="coSlower" title="Slower">◀</button>':''}${CO.level<L.length-1?'<button class="link" id="coFaster" title="Faster">▶</button>':''} <span>· goal <input type="number" id="coTarget" min="40" max="200" value="${c.target}" title="Book speed (BPM)"></span></div>`:'';
   const testing=CO.mode==='test'||CO.mode==='stest';
   box.innerHTML=`<div class="cphase">${CO.mode==='test'?'<span class="now">🎯 Test</span>':CO.mode==='stest'?'<span class="now">✅ Step test</span>':phases}${coProgHTML()}</div><div class="cline">${note?`<span class="cnote">${note}</span>`:''}<span class="csay">${sayTxt}${chip?` <span class="cchip">${chip}</span>`:''}</span>${sub?`<span class="csub">${sub}</span>`:''}</div><div class="cbtns"></div>${ladder}`;
-  $('stStep').innerHTML=testing?'':coStepLine();$('stActions').innerHTML=testing?'':`<div class="cact"><button id="coOver" title="Start this song over">Restart</button><button id="coSkip" title="Skip this step">Skip step</button><button id="coTestOut" title="One clean run finishes this step">Test this step</button></div>`;
+  $('stStep').innerHTML=testing?'':coStepLine();ctlSig='';
   const bb=box.querySelector('.cbtns');(btns||[]).forEach((b,i)=>{const e=document.createElement('button');e.textContent=b.t;if(!i)e.className='primary';e.onclick=b.f;bb.appendChild(e);});
   {const tb=$('coTestBtn');if(tb)tb.onclick=coTestStart;}
   const to=$('coTestOut'),sk=$('coSkip');if(to)to.onclick=()=>coStepTest(c.phase);if(sk)sk.onclick=coSkipStep;
   if(!testing)box.querySelectorAll('.cphase span[data-ph]').forEach(e=>e.onclick=()=>coGoto(+e.dataset.ph));const pz=$('coPauseBtn');if(pz)pz.onclick=coPause;
-  const ov=$('coOver');if(ov)ov.onclick=()=>{if(ov.dataset.sure){delete songRec().coach;dbSave();coStart();}else{ov.dataset.sure=1;ov.textContent='Tap again to start over';ov.classList.add('warn');}};
   const cs=$('coSlower'),cf=$('coFaster');const jump=d=>{pbHalt();metStop();CO.level=Math.max(0,Math.min(coLevels().length-1,CO.level+d));CO.runFails=0;c.level=CO.level;dbSave();CO.heardLvl=CO.level;coRun(d>0?'Faster it is 💪':'A bit slower.');};
   if(cs)cs.onclick=()=>jump(-1);if(cf)cf.onclick=()=>jump(1);
   const tg=$('coTarget');if(tg)tg.onchange=()=>{c.target=Math.max(40,Math.min(200,+tg.value||80));CO.level=Math.min(CO.level,coLevels().length-1);dbSave();coRun('Book speed changed.');};
@@ -2383,7 +2384,8 @@ function stRender(){
     if(st&&tl.includes(st.measure)&&r&&r.measures[st.measure]){const m=r.measures[st.measure],k=m.recent.filter(x=>x===0).length;
       h=`<b>Watch bar ${st.measure+1}</b> — slipped in ${k} of your last ${m.recent.length} plays. Take it steady.`;}
   }
-  if(!coachOn()&&!WU.on&&$('stStep').innerHTML){$('stStep').innerHTML='';$('stActions').innerHTML='';}
+  if(!coachOn()&&!WU.on&&$('stStep').innerHTML){$('stStep').innerHTML='';}
+  ctlRender();
   if(WU.on)h='';
   const tk=$('navWarmTick');if(tk)tk.textContent=wuDoneToday()?'✓ today':'';
   if(h!==stLast){$('hudWarn').innerHTML=h;stLast=h;}
@@ -2939,6 +2941,42 @@ function wuFinish(done){
   ptRender();
 }
 $('navWarm').onclick=wuStart;
+// ---- one set of controls in the bottom bar: Pause · Restart step · Skip step · Test this step ----
+function ctlPaused(){return coachOn()?CO.mode==='paused':!!(S&&S.paused);}
+function frPause(){if(!S)return;S.paused=true;pbHalt();metStop();say('⏸ Paused — your place is kept. Tap Resume (or play a note) to carry on.');}
+function frResume(){if(!S||!S.paused)return;S.paused=false;if($('met').checked)metStart(S.idx);say('▶ Carry on from the highlighted note.','good');}
+function ctlPause(){if(coachOn()){if(CO.mode==='paused')coResume(coRec().session);else coPause();}else{S.paused?frResume():frPause();}}
+function ctlRestartStep(){
+  if(coachOn()){pbHalt();metStop();if(CO.mode==='paused'||CO.mode==='pause'){const sn=coRec().session;if(sn){coResume(sn);return;}}
+    if(CO.mode==='fix'&&CO.bar!=null){CO.streak=0;coTry(`Bar ${CO.bar+1} again, from the top.`);}else coRun('From the top of this step.');return;}
+  if(S){S.paused=false;buildSteps();say('↺ Back to the start.');}
+}
+function ctlSkipStep(){
+  if(coachOn()){coSkipStep();return;}
+  if(!S||!cur())return;const m=cur().measure,j=S.steps.findIndex((x,i)=>i>S.idx&&x.measure>m);
+  S.paused=false;S.hit=new Set();if(j<0){S.idx=S.steps.length;finish();}else{S.idx=j;if($('met').checked)metStart(S.idx);say(`Skipped to bar ${S.steps[j].measure+1}.`);}refreshAll();
+}
+let ctlSig='';
+function ctlRender(){
+  const box=$('stActions');if(!box||WU.on)return;
+  const coach=coachOn(),testing=coach&&(CO.mode==='test'||CO.mode==='stest'),paused=ctlPaused();
+  const canPause=coach?['run','fix','listen','paused'].includes(CO.mode):true;
+  const sig=[coach,testing,paused,canPause].join('|');if(sig===ctlSig&&box.firstChild)return;ctlSig=sig;
+  let h='<div class="cact">';
+  if(canPause)h+=`<button id="ctPause">${paused?'▶ Resume':'❚❚ Pause'}</button>`;
+  if(!testing)h+='<button id="ctRestart" title="Start this step again from the beginning">Restart step</button><button id="ctSkip" title="Move on to the next step">Skip step</button>';
+  if(coach&&!testing)h+='<button id="coTestOut" title="One clean run finishes this step">Test this step</button>';
+  box.innerHTML=h+'</div>';
+  const b=(id,f)=>{const e=$(id);if(e)e.onclick=f;};
+  b('ctPause',ctlPause);b('ctRestart',ctlRestartStep);b('ctSkip',ctlSkipStep);b('coTestOut',()=>coStepTest(coRec().phase));
+}
+function resetSongProgress(){
+  if(!S)return;closeDrawer();
+  wuModal({step:'Reset progress',title:`Start “${S.score.title}” from scratch?`,cue:'',sub:'This clears the coach steps, trouble bars and scores for this song. Your practice minutes are kept.',
+    btns:[{t:'Reset this song',f:()=>{const r=songRec();delete r.coach;r.measures={};r.sessions=[];dbSave();wuHideModal();markMeasures();updateProgressUI&&updateProgressUI();if(isCoach())coStart();else buildSteps();say('Progress reset — fresh start.');}},{t:'Cancel',f:wuHideModal}]});
+}
+$('navReset').onclick=resetSongProgress;
+
 // ---- keep the iPad awake while the app is open ----
 const AWAKE={lock:null,vid:null};
 async function keepAwake(){
