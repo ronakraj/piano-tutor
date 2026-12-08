@@ -264,6 +264,40 @@ body.wucard #hud #coach{display:none}
 #hud #feedback{flex-direction:row!important;flex-wrap:wrap;align-items:baseline!important;gap:2px 14px!important;border-top:1px solid #f1ece2!important;padding-top:6px!important}
 body:not(.coach) #hud #feedback{border-top:none!important}
 #hud #feedback #next{display:inline!important}
+/* warm-up pop-up */
+.wum{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(28,25,23,.45);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);padding:16px;animation:wumIn .25s ease}
+.wum[hidden]{display:none}
+@keyframes wumIn{from{opacity:0}to{opacity:1}}
+.wum-card{width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;background:#fffdf8;border:1px solid #e4ddcf;border-radius:6px;box-shadow:0 20px 50px rgba(28,25,23,.3);padding:18px 22px 20px;text-align:center;animation:wumUp .3s ease}
+@keyframes wumUp{from{transform:translateY(14px);opacity:.4}to{transform:none;opacity:1}}
+.wum-top{display:flex;align-items:center;gap:10px;font-size:12px;color:#78716c;text-transform:uppercase;letter-spacing:.06em}
+.wum-top .icb{margin-left:auto;width:36px;height:36px;color:#78716c}
+#wumDots{display:flex;gap:4px}#wumDots i{width:16px;height:4px;background:#e7e0d2}#wumDots i.done{background:#9a3412}#wumDots i.now{background:#ea580c}
+#wumStage{height:200px;margin:10px 0 4px;display:flex;align-items:center;justify-content:center}
+#wumStage svg{max-width:100%;height:200px}
+#wumTitle{font-family:'Source Serif 4',Georgia,serif;font-size:26px;font-weight:600;margin:4px 0 6px;color:#1c1917}
+#wumCue{font-size:19px;font-weight:600;color:#9a3412;min-height:26px;margin:0 0 6px}
+#wumSub{font-size:14px;color:#57534e;margin:0 0 12px}
+#wumTimer{display:flex;justify-content:center;margin-bottom:10px}#wumTimer:empty{display:none}
+.wum-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.wum-btns button{min-height:44px;padding:0 20px;font-size:15px;border-radius:4px;border:1px solid #d6cfc0;background:#fff;color:#3f3a33}
+.wum-btns button.primary{background:#9a3412;border-color:#9a3412;color:#fff;font-weight:600}
+#wuMini{position:fixed;left:50%;top:126px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:12px;background:#1c1917;color:#fff;padding:8px 10px 8px 16px;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.25);font-size:14px;max-width:calc(100vw - 24px)}
+#wuMini[hidden]{display:none}#wuMini b{font-weight:600}#wuMini span{color:#d6d3d1}
+#wuMini button{border:none;background:#44403c;color:#fff;font-size:13px;min-height:34px;padding:0 12px;border-radius:4px}
+/* animations */
+.hf{transform-box:fill-box;transform-origin:50% 100%}
+.a-snap .hf{animation:snapF 2s ease-in-out infinite}
+@keyframes snapF{0%,8%{transform:scaleY(1)}20%,50%{transform:scaleY(.3)}58%,100%{transform:scaleY(1)}}
+.a-snap .hand{animation:shakeH 2s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
+@keyframes shakeH{0%,55%{transform:rotate(0)}65%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}85%{transform:rotate(-4deg)}95%,100%{transform:rotate(0)}}
+.breath{transform-box:fill-box;transform-origin:center;animation:breath 4s ease-in-out infinite}
+@keyframes breath{0%,100%{transform:scale(.7);opacity:.25}45%,55%{transform:scale(1.15);opacity:.55}}
+.tip{transition:fill .2s}.tip.on{fill:#ea580c;animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{r:9}}
+.rub{transform-box:view-box;animation:rub 1.6s linear infinite}
+@keyframes rub{to{transform:rotate(360deg)}}
+.key{transition:fill .12s}.key.on{fill:#fdba74}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap">
 </head>
@@ -310,6 +344,11 @@ body:not(.coach) #hud #feedback{border-top:none!important}
   <span style="flex:1"></span>
   <span id="stActions"></span>
 </footer>
+<div id="wuModal" class="wum" hidden role="dialog" aria-modal="true" aria-labelledby="wumTitle"><div class="wum-card">
+  <div class="wum-top"><span id="wumStep"></span><div id="wumDots"></div><button class="icb" id="wumX" aria-label="Close warm-up">✕</button></div>
+  <div id="wumStage"></div><h2 id="wumTitle"></h2><p id="wumCue"></p><p id="wumSub"></p><div id="wumTimer"></div><div class="wum-btns" id="wumBtns"></div>
+</div></div>
+<div id="wuMini" hidden><span id="wuMiniTxt"></span><button id="wuMiniShow">Show steps</button><button id="wuMiniSkip">Skip</button></div>
 <aside id="navPane" class="pane" aria-label="Menu">
   <div class="nhead"><span>Piano Tutor</span><button class="paneClose icb" aria-label="Close menu"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <button class="nav on" id="navPractice"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Practice</button>
@@ -2772,11 +2811,11 @@ addEventListener('resize',()=>{if(S){fitScoreWrap();moveCursor();}});
 dbLoad();
 // ---------- daily warm-up: stretches, then five-finger patterns checked on the piano ----------
 const WU_CORE=[
-  {k:'s',t:'Fists & snap (palms down)',sec:20,d:'Arms in playing position, palms down.',cues:['Clench both hands tight… “one – two”','Snap the fingers open wide… “three – four”','Dangle from the wrists and shake out… “one – two – three – four”']},
-  {k:'s',t:'Fists & snap (palms up)',sec:20,d:'Same again with palms up, then turn over and shake out.',cues:['Palms up — clench… “one – two”','Snap open… “three – four”','Turn palms down, shake out… “one – two – three – four”']},
-  {k:'s',t:'Add a deep breath',sec:20,d:'Twice only, so you don’t get dizzy.',cues:['Breathe IN as you clench…','Breathe OUT as you snap open…','Shake out, breathing normally']},
-  {k:'s',t:'Fingertip press',sec:30,d:'Palms together, then part them so only the curved fingertips touch.',cues:['Press the 3rd fingers firmly together — count four','Now the 2nd fingers','Now the 4th fingers','Now the thumbs','Now the 5th fingers','Shake out your hands']},
-  {k:'s',t:'Hand massage',sec:40,d:'Gentle pressure only.',cues:['Left hand resting in the right palm: rub along the finger ridge and base of the thumb with your right thumb','Now swap — massage the right hand with the left thumb','Shake out both hands']},
+  {k:'s',a:'snap',t:'Fists & snap (palms down)',sec:20,d:'Arms in playing position, palms down.',cues:['Clench both hands tight… “one – two”','Snap the fingers open wide… “three – four”','Dangle from the wrists and shake out… “one – two – three – four”']},
+  {k:'s',a:'snapUp',t:'Fists & snap (palms up)',sec:20,d:'Same again with palms up, then turn over and shake out.',cues:['Palms up — clench… “one – two”','Snap open… “three – four”','Turn palms down, shake out… “one – two – three – four”']},
+  {k:'s',a:'breath',t:'Add a deep breath',sec:20,d:'Twice only, so you don’t get dizzy.',cues:['Breathe IN as you clench…','Breathe OUT as you snap open…','Shake out, breathing normally']},
+  {k:'s',a:'press',t:'Fingertip press',sec:30,d:'Palms together, then part them so only the curved fingertips touch.',cues:['Press the 3rd fingers firmly together — count four','Now the 2nd fingers','Now the 4th fingers','Now the thumbs','Now the 5th fingers','Shake out your hands']},
+  {k:'s',a:'massage',t:'Hand massage',sec:40,d:'Gentle pressure only.',cues:['Left hand resting in the right palm: rub along the finger ridge and base of the thumb with your right thumb','Now swap — massage the right hand with the left thumb','Shake out both hands']},
   {k:'p',t:'Right hand warm-up',d:'Thumb on middle C, fingers curved. Say each note name as you play.',hands:'right',
     m:[{rh:'C4:q D4:q E4:q F4:q',lh:'r:w'},{rh:'G4:q C4:q D4:q E4:q',lh:'r:w'},{rh:'F4:q G4:q G4:q F4:q',lh:'r:w'},{rh:'E4:q D4:q C4:q D4:q',lh:'r:w'},{rh:'E4:q F4:q G4:q F4:q',lh:'r:w'},{rh:'E4:q D4:q C4:h',lh:'r:w'}]},
   {k:'p',t:'Left hand warm-up',d:'Little finger on the C below middle C. Say each note name as you play.',hands:'left',
@@ -2793,6 +2832,50 @@ const WU_EXTRA=[
 function wuPlan(){const n=Math.floor(Date.now()/864e5);return WU_CORE.concat([WU_EXTRA[n%WU_EXTRA.length]]);}
 let WU_STEPS=wuPlan();
 const WU={on:false};
+// ---- warm-up pop-up: a big card over the music, with an animation for each exercise ----
+function wuHand(x,y,s,flip,cls){ // simple hand: palm + four fingers + thumb
+  const sx=flip?-s:s,F=[[ -24,46],[-8,54],[8,50],[24,40]];
+  let f=F.map(([dx,h])=>`<rect class="hf" x="${dx-7}" y="${-h}" width="14" height="${h+6}" rx="7"/>`).join('');
+  return `<g transform="translate(${x} ${y}) scale(${sx} ${s})"><g class="hand ${cls||''}" fill="#f3d9c4" stroke="#9a6b4f" stroke-width="2">${f}<rect x="-32" y="-2" width="64" height="58" rx="18"/><rect class="hf" x="26" y="18" width="13" height="34" rx="6.5" transform="rotate(-40 32 52)"/></g></g>`;
+}
+function wuArt(st){
+  const kb=(notes)=>{const lo=notes.some(n=>/3$/.test(n))?3:4,W=['C','D','E','F','G','A','B','C'];let k='';
+    W.forEach((w,i)=>{const id=(i===7?'C'+(lo+1):w+lo);k+=`<rect class="key" data-n="${id}" x="${20+i*52}" y="40" width="50" height="130" rx="4" fill="#fff" stroke="#57534e"/><text x="${45+i*52}" y="160" font-size="14" text-anchor="middle" fill="#78716c">${w}</text>`;});
+    [0,1,3,4,5].forEach(i=>{k+=`<rect x="${20+i*52+36}" y="40" width="30" height="80" rx="3" fill="#292524"/>`;});
+    return `<svg viewBox="0 0 456 200" aria-hidden="true">${k}</svg>`;};
+  if(st.k==='p'){const ns=[];st.m.forEach(m=>{const hs=st.hands==='left'?m.lh:m.rh;hs.trim().split(/\s+/).forEach(t=>{const p=t.split(':')[0];if(p!=='r')ns.push(p.split('+')[0]);});});return {svg:kb(ns),seq:ns};}
+  const a=st.a;
+  if(a==='press'){let tips='';const ys=[60,82,100,118,138];
+    for(let i=0;i<5;i++){const y=ys[i];tips+=`<path d="M140 ${y} Q190 ${y-6} 222 ${y}" stroke="#9a6b4f" stroke-width="13" stroke-linecap="round" fill="none" opacity=".35"/><path d="M316 ${y} Q266 ${y-6} 234 ${y}" stroke="#9a6b4f" stroke-width="13" stroke-linecap="round" fill="none" opacity=".35"/><circle class="tip" data-f="${i}" cx="228" cy="${y}" r="7" fill="#d6cfc0"/>`;}
+    return {svg:`<svg viewBox="0 0 456 200" aria-hidden="true"><rect x="70" y="40" width="80" height="120" rx="28" fill="#f3d9c4" stroke="#9a6b4f" stroke-width="2"/><rect x="306" y="40" width="80" height="120" rx="28" fill="#f3d9c4" stroke="#9a6b4f" stroke-width="2"/>${tips}</svg>`};}
+  if(a==='massage')return {svg:`<svg viewBox="0 0 456 200" aria-hidden="true">${wuHand(228,110,1.25,false,'')}<g class="rub" style="transform-origin:228px 130px"><circle cx="248" cy="130" r="12" fill="#ea580c" opacity=".75"/></g></svg>`};
+  const breath=a==='breath'?`<circle class="breath" cx="228" cy="100" r="90" fill="#fdba74"/>`:'';
+  return {svg:`<svg viewBox="0 0 456 200" aria-hidden="true">${breath}<g class="a-snap">${wuHand(150,120,1.2,true,'')}${wuHand(306,120,1.2,false,'')}</g>${a==='snapUp'?'<text x="228" y="192" font-size="14" text-anchor="middle" fill="#78716c">palms up</text>':''}</svg>`};
+}
+function wuRing(left,total){const r=26,c=2*Math.PI*r,o=c*(1-left/total);
+  return `<svg width="70" height="70" viewBox="0 0 70 70" aria-label="${left} seconds left"><circle cx="35" cy="35" r="${r}" fill="none" stroke="#e7e0d2" stroke-width="6"/><circle cx="35" cy="35" r="${r}" fill="none" stroke="#9a3412" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${o}" transform="rotate(-90 35 35)" style="transition:stroke-dashoffset .9s linear"/><text x="35" y="41" font-size="18" font-weight="700" text-anchor="middle" fill="#1c1917">${left}</text></svg>`;}
+function wuModal(o){ // {step,title,cue,sub,art,btns,timer}
+  clearInterval(WU.animT);$('wuMini').hidden=true;
+  const m=$('wuModal');m.hidden=false;
+  $('wumStep').textContent=o.step||'Warm-up';
+  $('wumDots').innerHTML=WU.on?WU_STEPS.map((s,i)=>`<i class="${i<WU.i?'done':i===WU.i?'now':''}"></i>`).join(''):'';
+  $('wumStage').innerHTML=o.art?o.art.svg:'';$('wumStage').style.display=o.art?'':'none';
+  $('wumTitle').textContent=o.title||'';$('wumCue').textContent=o.cue||'';$('wumSub').textContent=o.sub||'';
+  $('wumTimer').innerHTML=o.timer||'';
+  const bb=$('wumBtns');bb.innerHTML='';(o.btns||[]).forEach((b,i)=>{const e=document.createElement('button');e.textContent=b.t;if(!i)e.className='primary';e.onclick=b.f;bb.appendChild(e);});
+  if(o.art&&o.art.seq){let i=0;const keys=[...$('wumStage').querySelectorAll('.key')];
+    WU.animT=setInterval(()=>{keys.forEach(k=>k.classList.remove('on'));const n=o.art.seq[i%(o.art.seq.length+2)];const k=keys.find(k=>k.dataset.n===n);if(k)k.classList.add('on');i++;},420);}
+}
+function wuHideModal(){clearInterval(WU.animT);$('wuModal').hidden=true;}
+function wuMiniShow(text){$('wuMini').hidden=false;$('wuMiniTxt').innerHTML=text;}
+$('wumX').onclick=()=>{if(WU.on)wuFinish(false);else wuHideModal();};
+$('wuMiniShow').onclick=()=>{const st=WU_STEPS[WU.i];if(st)wuPianoIntro(st,true);};
+$('wuMiniSkip').onclick=()=>{$('wuMini').hidden=true;wuNext();};
+function wuPianoIntro(st,again){
+  wuModal({step:`Warm-up · ${WU.i+1} of ${WU_STEPS.length}`,title:st.t,cue:'Watch the pattern, then play it through once.',sub:st.d,art:wuArt(st),
+    btns:[{t:again?'Back to playing':'Start playing',f:()=>{wuHideModal();wuMiniShow(`<b>${WU.i+1}/${WU_STEPS.length} · ${st.t}</b> <span>— play it through once</span>`);}},{t:'Skip',f:()=>{wuHideModal();wuNext();}},{t:'End warm-up',f:()=>wuFinish(false)}]});
+}
+
 function wuLog(){try{return JSON.parse(localStorage.getItem('pianoTutor.wu')||'{}');}catch(e){return {};}}
 function wuSave(l){try{localStorage.setItem('pianoTutor.wu',JSON.stringify(l));}catch(e){}}
 const wuDoneToday=()=>!!(wuLog()[dayKey()]||{}).done;
@@ -2805,9 +2888,8 @@ function wuCard(title,sub,btns){
 function wuOffer(){
   if(WU.on||wuDoneToday())return;
   try{if(localStorage.getItem('pianoTutor.wuSkip')===dayKey())return;}catch(e){}
-  wuCard('Warm up first?','About 5 minutes: hand exercises from the start of your Alfred book, then the C-position warm-ups and one technique exercise.',[
-    {t:'Start warm-up',f:wuStart},
-    {t:'Not today',f:()=>{try{localStorage.setItem('pianoTutor.wuSkip',dayKey());}catch(e){}wuCard('');}}]);
+  wuModal({step:'Daily warm-up',title:'Warm up first?',cue:'About 5 minutes',sub:'Hand exercises from the start of your Alfred book, then the C-position warm-ups and one technique exercise.',art:wuArt(WU_CORE[0]),
+    btns:[{t:'Start warm-up',f:wuStart},{t:'Not today',f:()=>{try{localStorage.setItem('pianoTutor.wuSkip',dayKey());}catch(e){}wuHideModal();}}]});
 }
 function wuStart(){
   if(WU.on)return;closeDrawer();pbHalt&&pbHalt();metStop();
@@ -2827,22 +2909,26 @@ function wuNext(){
   const st=WU_STEPS[WU.i];wuStatus();
   if(st.k==='s'){
     let left=st.sec;const t0=Date.now();
-    const draw=()=>{const cu=st.cues?st.cues[Math.min(st.cues.length-1,Math.floor((st.sec-left)/(st.sec/st.cues.length)))]:'';wuCard(`${st.t} · ${left}s`,(cu?`<b style="font-size:13px;font-weight:600;color:#1c1917">${cu}</b> · `:'')+st.d,[{t:'Done',f:()=>{WU.stretchMs+=Date.now()-t0;clearInterval(WU.timer);wuNext();}}]);};
-    draw();
-    WU.timer=setInterval(()=>{left--;if(left<=0){WU.stretchMs+=Date.now()-t0;clearInterval(WU.timer);try{chime();}catch(e){}wuNext();return;}draw();},1000);
+    const cueAt=()=>st.cues?Math.min(st.cues.length-1,Math.floor((st.sec-left)/(st.sec/st.cues.length))):-1;
+    wuModal({step:`Warm-up · ${WU.i+1} of ${WU_STEPS.length}`,title:st.t,cue:st.cues?st.cues[0]:'',sub:st.d,art:wuArt(st),timer:wuRing(left,st.sec),
+      btns:[{t:'Done',f:()=>{WU.stretchMs+=Date.now()-t0;clearInterval(WU.timer);wuNext();}},{t:'Skip',f:()=>{clearInterval(WU.timer);wuNext();}},{t:'End warm-up',f:()=>wuFinish(false)}]});
+    const tick=()=>{const ci=cueAt();if(st.cues)$('wumCue').textContent=st.cues[ci];$('wumTimer').innerHTML=wuRing(left,st.sec);
+      if(st.a==='press'){const map=[2,1,3,0,4,-1];document.querySelectorAll('#wumStage .tip').forEach(t=>t.classList.toggle('on',+t.dataset.f===map[ci]));}};
+    tick();
+    WU.timer=setInterval(()=>{left--;if(left<=0){WU.stretchMs+=Date.now()-t0;clearInterval(WU.timer);try{chime();}catch(e){}wuNext();return;}tick();},1000);
     return;
   }
   loadXml(buildXML('Warm-up: '+st.t,0,st.m),'wu:'+WU.i);
   $('hands').value=st.hands;syncHandBtns();$('met').checked=false;buildSteps();
-  wuCard(st.t,st.d+' Play it through once.',[]);
+  wuPianoIntro(st);
 }
 function wuExerciseDone(){ // called when a warm-up pattern is played through
   const clean=S.steps.every(x=>!x.errs&&!x.hadErr);
-  if(!clean&&!WU.retried){WU.retried=true;buildSteps();wuCard(WU_STEPS[WU.i].t,'Nearly — once more, slow and even.',[]);return;}
+  if(!clean&&!WU.retried){WU.retried=true;buildSteps();wuMiniShow(`<b>Nearly!</b> <span>Once more, slow and even.</span>`);return;}
   WU.retried=false;wuNext();
 }
 function wuFinish(done){
-  clearInterval(WU.timer);
+  clearInterval(WU.timer);wuHideModal();$('wuMini').hidden=true;
   const l=wuLog(),k=dayKey(),rec=l[k]||{done:false,ms:0};
   if(done){rec.done=true;try{chime();}catch(e){}}
   rec.ms=(rec.ms||0)+WU.stretchMs;l[k]=rec;wuSave(l);
@@ -2851,8 +2937,7 @@ function wuFinish(done){
   if(p&&p.startsWith('demo:')&&DEMOS[p.slice(5)])loadXml(DEMOS[p.slice(5)](),p);
   else if(p&&DB.songs[p]&&DB.songs[p].xml)loadXml(DB.songs[p].xml,p);
   else loadXml(DEMOS.jingle(),'demo:jingle');
-  if(done){const n=wuStreak();wuCard('Warm-up done ✓',`Hands ready. ${n>1?n+'-day warm-up streak!':'Nice start to a streak.'}`,[{t:'Start practising',f:()=>wuCard('')}]);}
-  else wuCard('');
+  if(done){const n=wuStreak();wuModal({step:'Daily warm-up',title:'Warm-up done ✓',cue:n>1?n+'-day warm-up streak!':'Nice start to a streak.',sub:'Hands are ready — time to play.',btns:[{t:'Start practising',f:wuHideModal}]});}
   ptRender();
 }
 $('navWarm').onclick=wuStart;
