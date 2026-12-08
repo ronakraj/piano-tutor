@@ -210,7 +210,7 @@ body.coach #handBtns,body.coach #metTog,body.coach .bpm{opacity:.6;pointer-event
 #stActions .cact{display:flex;align-items:center;gap:4px;margin:0;padding:0;border:none;flex-wrap:wrap}
 #stActions .cact button{border:none;background:none;color:#57534e;font-size:13px;font-weight:500;padding:0 10px;min-height:40px;border-radius:4px;cursor:pointer}
 #stActions .cact button:hover{background:#f5f2ec}
-#stActions .cact #ctPause{min-width:96px}#stActions .cact #coTestOut{background:#9a3412;color:#fff;font-weight:600;padding:0 16px;min-height:38px}
+#stActions .cact #ctPause{min-width:96px}#stActions .cact .pri{background:#9a3412;color:#fff;font-weight:600;padding:0 16px;min-height:38px}#stActions .cact #coTestOut{background:#9a3412;color:#fff;font-weight:600;padding:0 16px;min-height:38px}
 #stActions .cact #coOver.warn{color:#b91c1c;background:#fef2f2}
 #navPane{left:0;right:auto;width:280px;max-width:86vw;background:#1c1917;color:#e7e5e4;transform:translateX(-105%);display:flex;flex-direction:column;gap:4px;padding:14px 12px calc(14px + env(safe-area-inset-bottom));box-shadow:4px 0 24px rgba(0,0,0,.25)}
 #navPane.open{transform:none}
@@ -396,12 +396,10 @@ body:not(.coach) #hud #feedback{border-top:none!important}
       <img id="refimg" alt="reference sheet music">
     </details>
   </details>
-  <details>
+  <details hidden>
     <summary>Free practice options</summary>
-    <label><input type="checkbox" id="seq"> Guided: right → left → both, repeating any bar with a mistake</label>
-    <label><input type="checkbox" id="sp"> Smart practice: drill bars with mistakes after each run</label>
-    <label>Clean runs needed <input type="number" id="spNeed" min="1" max="10" value="5"></label>
-    <label>Bars <input type="number" id="mFrom" min="1" value="1"> to <input type="number" id="mTo" min="1" value="1"></label>
+    <input type="checkbox" id="seq" hidden><input type="checkbox" id="sp" hidden><input type="number" id="spNeed" value="5" hidden>
+    <input type="number" id="mFrom" min="1" value="1" hidden><input type="number" id="mTo" min="1" value="1" hidden>
     <select id="hands" style="display:none"><option value="both">Both</option><option value="right">Right only</option><option value="left">Left only</option></select>
   </details>
   <details>
@@ -1485,10 +1483,12 @@ function finish(){
     cmp=pct>prev?`Up from ${prev}% last time!`:pct===prev?`Same as last time (${prev}%).`:`Last time: ${prev}%.`;
     if(pct>best)cmp+=' 🏅 New personal best!';}
   if(pct>=90)chime();
-  box.innerHTML=`<h3 style="margin:0 0 6px;font-size:22px">${tr[0]} ${tr[1]}</h3><div style="margin-bottom:6px">${tr[2]} ${clean} of ${total} steps right first time (${pct}%). ${cmp}</div>`+
-    timingSummary()+spSummary()+(worst.length?`<div>Trouble spots: ${worst.map(([m,c])=>`measure ${+m+1} (${c} wrong)`).join(', ')}</div><p><button class="primary" id="btnWorst">Practise measure ${+worst[0][0]+1}</button> <button id="btnAgain">Play again</button></p>`:`<p>Perfect run! 🎉 <button id="btnAgain">Play again</button></p>`);
-  $('btnAgain').onclick=()=>buildSteps();
-  const bw=$('btnWorst');if(bw)bw.onclick=()=>{$('mFrom').value=$('mTo').value=+worst[0][0]+1;buildSteps();};
+  const pace=paceOf(S.steps),L=(songRec().coach?tempoLadder(songRec().coach.target):[80]),book=L[L.length-1];
+  const paceTxt=pace?`<div>Tempo: about <b>${pace.bpm} BPM</b> (book speed ${book}) · ${pace.steady?'steady ✓':`a bit uneven — ${pace.ok}% of notes evenly spaced${pace.stops?`, ${pace.stops} hesitation${pace.stops>1?'s':''}`:''}`}</div>`:'';
+  const missTxt=worst.length?`<div>Slips in bar${worst.length>1?'s':''} ${worst.map(([m])=>+m+1).sort((x,y)=>x-y).join(', ')} — marked in red on the music.</div>`:'';
+  box.innerHTML=`<h3 style="margin:0 0 6px;font-size:22px">${tr[0]} ${tr[1]}</h3><div style="margin-bottom:6px">${clean} of ${total} notes right first time (${pct}%). ${cmp}</div>`+
+    paceTxt+timingSummary()+missTxt+`<p><button class="primary" id="btnAgain">↺ Play again from the start</button></p>`;
+  $('btnAgain').onclick=()=>{box.style.display='none';buildSteps();};
   say(tr[0]+' '+tr[1],'good');
 }
 function tierOf(p){return p>=100?['🏆','Flawless!','Every single note was right first time — superb.']:p>=95?['🌟','Outstanding!','Almost perfect.']:p>=85?['🎉','Great playing!','Really solid.']:p>=70?['👏','Nice work!','You\'re getting there.']:['💪','Good effort!','Every run gets cleaner — try the trouble spots below.'];}
@@ -1842,11 +1842,8 @@ function updateProgressUI(){
   box.innerHTML=h;
 }
 function practiseTrouble(list){
-  list=list.slice();if(!list.length||!S)return;
-  $('sp').checked=true;S.sp={phase:'drill',queue:list,streak:0,fixed:list.map(m=>m+1),fullRuns:0};
-  while(list.length){buildSteps({keep:true,from:list[0],to:list[0]});if(S.steps.length)break;list.shift();}
-  if(!list.length){say('Nothing to practise for those measures with the current hand setting.','bad');return;}
-  say(`Drilling your trouble spots, starting with measure ${list[0]+1}.`);
+  list=list.slice().sort((x,y)=>x-y);if(!list.length||!S)return;closeDrawer();
+  if(!isCoach())setMode('coach');CO.queue=list;CO.info={};coNextBar('Drilling your trouble spots 🎯');
 }
 $('progBody').onclick=e=>{
   const b=e.target.closest('button');if(!b||!S)return;
@@ -2384,7 +2381,7 @@ function stRender(){
     if(st&&tl.includes(st.measure)&&r&&r.measures[st.measure]){const m=r.measures[st.measure],k=m.recent.filter(x=>x===0).length;
       h=`<b>Watch bar ${st.measure+1}</b> — slipped in ${k} of your last ${m.recent.length} plays. Take it steady.`;}
   }
-  if(!coachOn()&&!WU.on&&$('stStep').innerHTML){$('stStep').innerHTML='';}
+  if(!coachOn()&&!WU.on&&S&&S.steps){$('stStep').innerHTML=freeTempoLine();}
   ctlRender();
   if(WU.on)h='';
   const tk=$('navWarmTick');if(tk)tk.textContent=wuDoneToday()?'✓ today':'';
@@ -2569,7 +2566,7 @@ function setMode(m){
   try{localStorage.setItem('pianoTutor.mode',m);}catch(e){}
   if(!S)return;
   if(m==='coach')coStart();
-  else{CO={};pbHalt();$('met').checked=false;$('mFrom').value=1;$('mTo').value=S.score.measures.length;setHands('both');say('Free practice — choose your own hands, bars and settings.');}
+  else{CO={};pbHalt();$('met').checked=false;$('mFrom').value=1;$('mTo').value=S.score.measures.length;setHands('both');$('sp').checked=false;$('seq').checked=false;buildSteps();say('Free play — play the whole song through. Mistakes are noted, never drilled.');}
   fitScoreWrap();
 }
 document.querySelectorAll('#modeBtns button').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
@@ -2949,12 +2946,23 @@ function ctlPause(){if(coachOn()){if(CO.mode==='paused')coResume(coRec().session
 function ctlRestartStep(){
   if(coachOn()){pbHalt();metStop();if(CO.mode==='paused'||CO.mode==='pause'){const sn=coRec().session;if(sn){coResume(sn);return;}}
     if(CO.mode==='fix'&&CO.bar!=null){CO.streak=0;coTry(`Bar ${CO.bar+1} again, from the top.`);}else coRun('From the top of this step.');return;}
-  if(S){S.paused=false;buildSteps();say('↺ Back to the start.');}
+  if(S){S.paused=false;$('summary').style.display='none';buildSteps();say('↺ Back to the start — off you go.');}
 }
 function ctlSkipStep(){
   if(coachOn()){coSkipStep();return;}
   if(!S||!cur())return;const m=cur().measure,j=S.steps.findIndex((x,i)=>i>S.idx&&x.measure>m);
   S.paused=false;S.hit=new Set();if(j<0){S.idx=S.steps.length;finish();}else{S.idx=j;if($('met').checked)metStart(S.idx);say(`Skipped to bar ${S.steps[j].measure+1}.`);}refreshAll();
+}
+// free mode: live tempo from your last few notes, and how steady it is
+function freeTempoLine(){
+  const done=S.steps.slice(0,S.idx).filter(x=>x.pAt),recent=done.slice(-10);
+  const bar=S.steps[Math.min(S.idx,S.steps.length-1)],where=S.idx>=S.steps.length?'Finished':`Bar ${bar.measure+1} of ${S.score.measures.length}`;
+  if(Date.now()-((recent[recent.length-1]||{}).pAt?performance.timeOrigin+recent[recent.length-1].pAt:0)>4000||recent.length<5)
+    return `<div class="cstep">${where}${$('met').checked?` · metronome ${$('bpm').value} BPM`:''}</div>`;
+  const p=paceOf(recent);if(!p)return `<div class="cstep">${where}</div>`;
+  const tgt=$('met').checked?+$('bpm').value:0,off=tgt?p.bpm-tgt:0;
+  const vs=tgt?(Math.abs(off)<=4?' · with the click ✓':off>0?` · ${off} faster than the click`:` · ${-off} slower than the click`):'';
+  return `<div class="cstep">${where} · <b>♩ ≈ ${p.bpm} BPM</b> · ${p.steady?'<span style="color:#166534">steady</span>':'<span style="color:#b45309">uneven</span>'}${vs}</div>`;
 }
 let ctlSig='';
 function ctlRender(){
@@ -2964,7 +2972,8 @@ function ctlRender(){
   const sig=[coach,testing,paused,canPause].join('|');if(sig===ctlSig&&box.firstChild)return;ctlSig=sig;
   let h='<div class="cact">';
   if(canPause)h+=`<button id="ctPause">${paused?'▶ Resume':'❚❚ Pause'}</button>`;
-  if(!testing)h+='<button id="ctRestart" title="Start this step again from the beginning">Restart step</button><button id="ctSkip" title="Move on to the next step">Skip step</button>';
+  if(coach&&!testing)h+='<button id="ctRestart" title="Start this step again from the beginning">Restart step</button><button id="ctSkip" title="Move on to the next step">Skip step</button>';
+  if(!coach)h+='<button id="ctRestart" class="pri" title="Back to the first note">↺ Restart song</button>';
   if(coach&&!testing)h+='<button id="coTestOut" title="One clean run finishes this step">Test this step</button>';
   box.innerHTML=h+'</div>';
   const b=(id,f)=>{const e=$(id);if(e)e.onclick=f;};
