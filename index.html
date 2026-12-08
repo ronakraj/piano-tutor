@@ -276,7 +276,7 @@ body:not(.coach) #hud #feedback{border-top:none!important}
 #wumStage{height:200px;margin:10px 0 4px;display:flex;align-items:center;justify-content:center}
 #wumStage svg{max-width:100%;height:200px}
 #wumTitle{font-family:'Source Serif 4',Georgia,serif;font-size:26px;font-weight:600;margin:4px 0 6px;color:#1c1917}
-#wumCue{font-size:19px;font-weight:600;color:#9a3412;min-height:26px;margin:0 0 6px}
+#wumCue{font-size:19px;font-weight:600;color:#9a3412;min-height:26px;margin:0 0 6px}#wumCue:empty{display:none}
 #wumSub{font-size:14px;color:#57534e;margin:0 0 12px}
 #wumTimer{display:flex;justify-content:center;margin-bottom:10px}#wumTimer:empty{display:none}
 .wum-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
@@ -298,6 +298,9 @@ body:not(.coach) #hud #feedback{border-top:none!important}
 .rub{transform-box:view-box;animation:rub 1.6s linear infinite}
 @keyframes rub{to{transform:rotate(360deg)}}
 .key{transition:fill .12s}.key.on{fill:#fdba74}
+.rc{text-align:left;font-size:14px;color:#3f3a33;display:flex;flex-direction:column;gap:10px}
+.rc-day ul{margin:4px 0 0;padding-left:18px}.rc-day li{margin:2px 0}
+.rc-next{background:#fbf3ea;border:1px solid #f1d9c2;border-radius:4px;padding:10px 12px}.rc-next small{text-transform:uppercase;letter-spacing:.06em;color:#9a3412;font-size:11px}.rc-next p{margin:4px 0 0;font-size:15px;color:#1c1917}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap">
 </head>
@@ -2886,10 +2889,11 @@ function wuCard(title,sub,btns){
   c.style.display=title?'flex':'none';document.body.classList.toggle('wucard',!!title&&!WU.on);if(typeof fitScoreWrap==='function')fitScoreWrap();
 }
 function wuOffer(){
-  if(WU.on||wuDoneToday())return;
-  try{if(localStorage.getItem('pianoTutor.wuSkip')===dayKey())return;}catch(e){}
+  if(WU.on)return;
+  if(wuDoneToday()){recapShow();return;}
+  try{if(localStorage.getItem('pianoTutor.wuSkip')===dayKey()){recapShow();return;}}catch(e){}
   wuModal({step:'Daily warm-up',title:'Warm up first?',cue:'About 5 minutes',sub:'Hand exercises from the start of your Alfred book, then the C-position warm-ups and one technique exercise.',art:wuArt(WU_CORE[0]),
-    btns:[{t:'Start warm-up',f:wuStart},{t:'Not today',f:()=>{try{localStorage.setItem('pianoTutor.wuSkip',dayKey());}catch(e){}wuHideModal();}}]});
+    btns:[{t:'Start warm-up',f:wuStart},{t:'Not today',f:()=>{try{localStorage.setItem('pianoTutor.wuSkip',dayKey());}catch(e){}wuHideModal();recapShow();}}]});
 }
 function wuStart(){
   if(WU.on)return;closeDrawer();pbHalt&&pbHalt();metStop();
@@ -2937,10 +2941,47 @@ function wuFinish(done){
   if(p&&p.startsWith('demo:')&&DEMOS[p.slice(5)])loadXml(DEMOS[p.slice(5)](),p);
   else if(p&&DB.songs[p]&&DB.songs[p].xml)loadXml(DB.songs[p].xml,p);
   else loadXml(DEMOS.jingle(),'demo:jingle');
-  if(done){const n=wuStreak();wuModal({step:'Daily warm-up',title:'Warm-up done ✓',cue:n>1?n+'-day warm-up streak!':'Nice start to a streak.',sub:'Hands are ready — time to play.',btns:[{t:'Start practising',f:wuHideModal}]});}
+  if(done){const n=wuStreak();wuModal({step:'Daily warm-up',title:'Warm-up done ✓',cue:n>1?n+'-day warm-up streak!':'Nice start to a streak.',sub:'Hands are ready — time to play.',btns:[{t:'Start practising',f:()=>{wuHideModal();recapShow();}}]});}
+  else setTimeout(()=>recapShow(),300);
   ptRender();
 }
 $('navWarm').onclick=wuStart;
+// ---- welcome back: recap of the last session or two, and what to work on next ----
+function songTitleOf(id){const o=[...$('demo').options].find(o=>'demo:'+o.value===id);return o?o.textContent:(DB.songs[id]&&DB.songs[id].title)||id;}
+function openSongId(id){if(id.startsWith('demo:')&&DEMOS[id.slice(5)])loadXml(DEMOS[id.slice(5)](),id);else if(DB.songs[id]&&DB.songs[id].xml)loadXml(DB.songs[id].xml,id);}
+function recapData(){
+  const today=dayKey(),days={};
+  Object.entries(DB.songs).forEach(([id,r])=>{if(id.startsWith('wu:')||!r.days)return;Object.entries(r.days).forEach(([k,d])=>{if(k>=today||!(d.ms>30000||d.runs))return;(days[k]=days[k]||[]).push({id,ms:d.ms||0,runs:d.runs||0,best:d.best});});});
+  const keys=Object.keys(days).sort().reverse().slice(0,2);
+  return keys.map(k=>({k,songs:days[k].sort((a,b)=>b.ms-a.ms),ms:days[k].reduce((a,s)=>a+s.ms,0)}));
+}
+function recapSuggest(){
+  const last=DB.last&&DB.songs[DB.last]?DB.last:null;if(!last)return null;
+  const r=DB.songs[last],c=r.coach||{};
+  if(c.learned){const ids=[...$('demo').options].map(o=>'demo:'+o.value),i=ids.indexOf(last);
+    const nx=ids.slice(i+1).find(id=>!(DB.songs[id]&&DB.songs[id].coach&&DB.songs[id].coach.learned));
+    return nx?{id:nx,why:`You've learned ${songTitleOf(last)} 🏆 — next in your book is ${songTitleOf(nx)}.`,btn:`Start ${songTitleOf(nx).replace(/ \([^)]*p\.\d+\)$/,'')}`}:null;}
+  const tb=Object.keys(r.measures||{}).map(Number).filter(m=>(r.measures[m].recent||[]).filter(x=>x===0).length>=2).sort((a,b)=>a-b);
+  const ph=PH[c.phase||0]||PH[0];let step=ph.name;
+  if((c.phase||0)>=3){const L=tempoLadder(c.target);step=`With the beat at ${L[Math.min(c.level||0,L.length-1)]} BPM`;}
+  let why=`Pick up ${songTitleOf(last)} where you left off: ${step}.`;
+  if(tb.length)why+=` Watch bar${tb.length>1?'s':''} ${tb.slice(0,4).map(m=>m+1).join(', ')} — ${tb.length>1?'they’ve':'it’s'} tripped you up lately.`;
+  if((c.cleanDays||[]).length===1)why+=' One more clean run at book speed on a new day and it’s learned.';
+  return {id:last,why,btn:`Continue ${songTitleOf(last).replace(/ \([^)]*p\.\d+\)$/,'')}`};
+}
+function recapShow(force){
+  try{if(!force&&localStorage.getItem('pianoTutor.recap')===dayKey())return;localStorage.setItem('pianoTutor.recap',dayKey());}catch(e){}
+  const D=recapData(),sg=recapSuggest();if(!D.length&&!sg)return;
+  const wl=wuLog(),fmt=k=>{const d=new Date(k+'T12:00');const diff=Math.round((new Date(dayKey()+'T12:00')-d)/864e5);return diff===1?'Yesterday':d.toLocaleDateString(undefined,{weekday:'long',day:'numeric',month:'short'});};
+  const html=D.map(d=>`<div class="rc-day"><b>${fmt(d.k)}</b> · ${Math.max(1,Math.round(d.ms/60000))} min${(wl[d.k]||{}).done?' · warm-up ✓':''}<ul>${d.songs.slice(0,4).map(s=>`<li>${esc(songTitleOf(s.id))} — ${Math.max(1,Math.round(s.ms/60000))} min${s.runs?`, ${s.runs} run${s.runs>1?'s':''}`:''}${s.best!=null?`, best ${s.best}%`:''}</li>`).join('')}</ul></div>`).join('');
+  wuModal({step:'Welcome back',title:'Last time at the piano',cue:sg?'':'',sub:'',btns:[]});
+  $('wumSub').innerHTML=`<div class="rc">${html||'<p>No recent sessions recorded yet.</p>'}${sg?`<div class="rc-next"><small>Suggested next</small><p>${esc(sg.why)}</p></div>`:''}</div>`;
+  const bb=$('wumBtns');bb.innerHTML='';
+  const add=(t,f,p)=>{const e=document.createElement('button');e.textContent=t;if(p)e.className='primary';e.onclick=f;bb.appendChild(e);};
+  if(sg)add(sg.btn,()=>{wuHideModal();if(S.songId!==sg.id)openSongId(sg.id);if(!isCoach())setMode('coach');},true);
+  add('Choose a song',()=>{wuHideModal();$('btnLib').click();},!sg);add('Close',wuHideModal);
+}
+
 
 try{if(localStorage.getItem('pianoTutor.midi')==='1')connectMidi();}catch(e){}
 (()=>{const l=DB.last;
