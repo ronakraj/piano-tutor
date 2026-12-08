@@ -249,7 +249,7 @@ body.coach #hud #feedback{border-top:1px solid #f1ece2!important;padding-top:6px
 #hud #feedback,#hud #feedback *{text-align:left!important;justify-content:flex-start!important}#hudWarn:empty{display:none}#hudWarn{font-size:12px;color:#92400e;border-top:1px solid #f1ece2;padding-top:6px}#hudWarn b{color:#92400e}
 
 #wuCard{flex-direction:column;gap:4px;padding-bottom:8px;border-bottom:1px solid #f1ece2;margin-bottom:2px}
-#wuCard b{font-size:15px;font-weight:600}#wuCard span{font-size:13px;color:#57534e}
+#wuCard b{font-size:16px;font-weight:600;color:#9a3412}#wuCard span{font-size:13px;color:#57534e}
 #wuCard .wubtns{display:flex;gap:6px;margin-top:6px}#wuCard .wubtns:empty{display:none}#wuCard .wubtns button{font-size:13px;min-height:34px;padding:0 12px}
 body.wu #hud #coach{display:none}body.wu #modeBtns{opacity:.5;pointer-events:none}
 /* compact one-line card rows under the music */
@@ -282,22 +282,20 @@ body:not(.coach) #hud #feedback{border-top:none!important}
 .wum-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .wum-btns button{min-height:44px;padding:0 20px;font-size:15px;border-radius:4px;border:1px solid #d6cfc0;background:#fff;color:#3f3a33}
 .wum-btns button.primary{background:#9a3412;border-color:#9a3412;color:#fff;font-weight:600}
-#wuMini{position:fixed;left:50%;top:126px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:12px;background:#1c1917;color:#fff;padding:8px 10px 8px 16px;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.25);font-size:14px;max-width:calc(100vw - 24px)}
-#wuMini[hidden]{display:none}#wuMini b{font-weight:600}#wuMini span{color:#d6d3d1}
+#wuMini{position:fixed;left:50%;top:118px;width:min(640px,calc(100vw - 24px));transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:12px;background:#1c1917;color:#fff;padding:8px 10px 8px 16px;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.25);font-size:14px;max-width:calc(100vw - 24px)}
+#wuMini[hidden]{display:none}#wuMiniTxt{display:flex;flex-direction:column;gap:2px;text-align:left}#wuMini b{font-weight:600;font-size:15px}#wuMini span{color:#d6d3d1;font-size:13px}
 #wuMini button{border:none;background:#44403c;color:#fff;font-size:13px;min-height:34px;padding:0 12px;border-radius:4px}
-/* animations */
-.hf{transform-box:fill-box;transform-origin:50% 100%}
-.a-snap .hf{animation:snapF 2s ease-in-out infinite}
-@keyframes snapF{0%,8%{transform:scaleY(1)}20%,50%{transform:scaleY(.3)}58%,100%{transform:scaleY(1)}}
-.a-snap .hand{animation:shakeH 2s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
-@keyframes shakeH{0%,55%{transform:rotate(0)}65%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}85%{transform:rotate(-4deg)}95%,100%{transform:rotate(0)}}
-.breath{transform-box:fill-box;transform-origin:center;animation:breath 4s ease-in-out infinite}
-@keyframes breath{0%,100%{transform:scale(.7);opacity:.25}45%,55%{transform:scale(1.15);opacity:.55}}
-.tip{transition:fill .2s}.tip.on{fill:#ea580c;animation:pulse 1s ease-in-out infinite}
-@keyframes pulse{50%{r:9}}
-.rub{transform-box:view-box;animation:rub 1.6s linear infinite}
-@keyframes rub{to{transform:rotate(360deg)}}
-.key{transition:fill .12s}.key.on{fill:#fdba74}
+/* warm-up illustrations */
+.cyc .st-fist{animation:showFist 2.4s ease-in-out infinite}.cyc .st-open{animation:showOpen 2.4s ease-in-out infinite}
+@keyframes showFist{0%,42%{opacity:1}50%,92%{opacity:0}100%{opacity:1}}
+@keyframes showOpen{0%,42%{opacity:0}50%,92%{opacity:1}100%{opacity:0}}
+.breath{transform-box:fill-box;transform-origin:center;animation:breath 4.8s ease-in-out infinite}
+@keyframes breath{0%,100%{transform:scale(.72);opacity:.5}50%{transform:scale(1.08);opacity:.9}}
+.pdot{fill:#ea580c;animation:pdot 1.2s ease-in-out infinite;transform-box:fill-box;transform-origin:center}@keyframes pdot{50%{transform:scale(1.5)}}
+.fchip circle{fill:#fff;stroke:#d6cfc0;stroke-width:1.5;transition:fill .2s,stroke .2s}.fchip text{fill:#78716c;font-weight:600}
+.fchip.on circle{fill:#9a3412;stroke:#9a3412}.fchip.on text{fill:#fff}
+.spin{animation:spin 2.4s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.cyc .st-fist,.cyc .st-open,.breath,.pdot,.spin{animation:none}.cyc .st-fist{opacity:0}}
 .rc{text-align:left;font-size:14px;color:#3f3a33;display:flex;flex-direction:column;gap:10px}
 .rc-day ul{margin:4px 0 0;padding-left:18px}.rc-day li{margin:2px 0}
 .rc-next{background:#fbf3ea;border:1px solid #f1d9c2;border-radius:4px;padding:10px 12px}.rc-next small{text-transform:uppercase;letter-spacing:.06em;color:#9a3412;font-size:11px}.rc-next p{margin:4px 0 0;font-size:15px;color:#1c1917}
@@ -351,7 +349,7 @@ body:not(.coach) #hud #feedback{border-top:none!important}
   <div class="wum-top"><span id="wumStep"></span><div id="wumDots"></div><button class="icb" id="wumX" aria-label="Close warm-up">✕</button></div>
   <div id="wumStage"></div><h2 id="wumTitle"></h2><p id="wumCue"></p><p id="wumSub"></p><div id="wumTimer"></div><div class="wum-btns" id="wumBtns"></div>
 </div></div>
-<div id="wuMini" hidden><span id="wuMiniTxt"></span><button id="wuMiniShow">Show steps</button><button id="wuMiniSkip">Skip</button></div>
+<div id="wuMini" hidden><span id="wuMiniTxt"></span><button id="wuMiniSkip">Skip</button><button id="wuMiniShow">End warm-up</button></div>
 <aside id="navPane" class="pane" aria-label="Menu">
   <div class="nhead"><span>Piano Tutor</span><button class="paneClose icb" aria-label="Close menu"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <button class="nav on" id="navPractice"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Practice</button>
@@ -2836,29 +2834,24 @@ function wuPlan(){const n=Math.floor(Date.now()/864e5);return WU_CORE.concat([WU
 let WU_STEPS=wuPlan();
 const WU={on:false};
 // ---- warm-up pop-up: a big card over the music, with an animation for each exercise ----
-function wuHand(x,y,s,flip,cls){ // simple hand: palm + four fingers + thumb
-  const sx=flip?-s:s,F=[[ -24,46],[-8,54],[8,50],[24,40]];
-  let f=F.map(([dx,h])=>`<rect class="hf" x="${dx-7}" y="${-h}" width="14" height="${h+6}" rx="7"/>`).join('');
-  return `<g transform="translate(${x} ${y}) scale(${sx} ${s})"><g class="hand ${cls||''}" fill="#f3d9c4" stroke="#9a6b4f" stroke-width="2">${f}<rect x="-32" y="-2" width="64" height="58" rx="18"/><rect class="hf" x="26" y="18" width="13" height="34" rx="6.5" transform="rotate(-40 32 52)"/></g></g>`;
-}
+// clean line illustrations for the warm-up (hand icons after Lucide, ISC licence)
+const HAND_OPEN='<path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>';
+const HAND_FIST='<path d="M18 11.5V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1.4"/><path d="M14 10V8a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 9.9V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v5"/><path d="M6 14a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-4a8 8 0 0 1-8-8 2 2 0 1 1 4 0"/>';
+const hIcon=(x,y,sz,flip,body,cls)=>`<g transform="translate(${x} ${y}) scale(${flip?-sz/24:sz/24} ${sz/24}) translate(${flip?-24:0} 0)"><g class="${cls||''}" fill="none" stroke="#3f3a33" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${body}</g></g>`;
 function wuArt(st){
-  const kb=(notes)=>{const lo=notes.some(n=>/3$/.test(n))?3:4,W=['C','D','E','F','G','A','B','C'];let k='';
-    W.forEach((w,i)=>{const id=(i===7?'C'+(lo+1):w+lo);k+=`<rect class="key" data-n="${id}" x="${20+i*52}" y="40" width="50" height="130" rx="4" fill="#fff" stroke="#57534e"/><text x="${45+i*52}" y="160" font-size="14" text-anchor="middle" fill="#78716c">${w}</text>`;});
-    [0,1,3,4,5].forEach(i=>{k+=`<rect x="${20+i*52+36}" y="40" width="30" height="80" rx="3" fill="#292524"/>`;});
-    return `<svg viewBox="0 0 456 200" aria-hidden="true">${k}</svg>`;};
-  if(st.k==='p'){const ns=[];st.m.forEach(m=>{const hs=st.hands==='left'?m.lh:m.rh;hs.trim().split(/\s+/).forEach(t=>{const p=t.split(':')[0];if(p!=='r')ns.push(p.split('+')[0]);});});return {svg:kb(ns),seq:ns};}
-  const a=st.a;
-  if(a==='press'){let tips='';const ys=[60,82,100,118,138];
-    for(let i=0;i<5;i++){const y=ys[i];tips+=`<path d="M140 ${y} Q190 ${y-6} 222 ${y}" stroke="#9a6b4f" stroke-width="13" stroke-linecap="round" fill="none" opacity=".35"/><path d="M316 ${y} Q266 ${y-6} 234 ${y}" stroke="#9a6b4f" stroke-width="13" stroke-linecap="round" fill="none" opacity=".35"/><circle class="tip" data-f="${i}" cx="228" cy="${y}" r="7" fill="#d6cfc0"/>`;}
-    return {svg:`<svg viewBox="0 0 456 200" aria-hidden="true"><rect x="70" y="40" width="80" height="120" rx="28" fill="#f3d9c4" stroke="#9a6b4f" stroke-width="2"/><rect x="306" y="40" width="80" height="120" rx="28" fill="#f3d9c4" stroke="#9a6b4f" stroke-width="2"/>${tips}</svg>`};}
-  if(a==='massage')return {svg:`<svg viewBox="0 0 456 200" aria-hidden="true">${wuHand(228,110,1.25,false,'')}<g class="rub" style="transform-origin:228px 130px"><circle cx="248" cy="130" r="12" fill="#ea580c" opacity=".75"/></g></svg>`};
-  const breath=a==='breath'?`<circle class="breath" cx="228" cy="100" r="90" fill="#fdba74"/>`:'';
-  return {svg:`<svg viewBox="0 0 456 200" aria-hidden="true">${breath}<g class="a-snap">${wuHand(150,120,1.2,true,'')}${wuHand(306,120,1.2,false,'')}</g>${a==='snapUp'?'<text x="228" y="192" font-size="14" text-anchor="middle" fill="#78716c">palms up</text>':''}</svg>`};
+  const a=st.a,W=456,H=200;
+  const pair=(body,cls)=>hIcon(108,30,130,true,body,cls)+hIcon(218,30,130,false,body,cls);
+  if(a==='press'){
+    const chips=['Thumb','2','3','4','5'].map((l,i)=>`<g class="fchip" data-f="${i}"><circle cx="${108+i*60}" cy="176" r="17"/><text x="${108+i*60}" y="181" text-anchor="middle" font-size="${i?15:10}">${l}</text></g>`).join('');
+    return {svg:`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${hIcon(118,10,120,true,HAND_OPEN)}${hIcon(218,10,120,false,HAND_OPEN)}<circle class="pdot" cx="228" cy="52" r="6"/>${chips}</svg>`};}
+  if(a==='massage')return {svg:`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${hIcon(163,25,130,false,HAND_OPEN)}<g class="spin" style="transform-origin:236px 128px"><circle cx="236" cy="128" r="30" fill="none" stroke="#ea580c" stroke-width="3" stroke-dasharray="120 70" stroke-linecap="round"/><path d="M262 112 l6 -10 l4 12" fill="none" stroke="#ea580c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`};
+  const breath=a==='breath'?`<circle class="breath" cx="228" cy="100" r="92" fill="#fde7d4"/>`:'';
+  return {svg:`<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${breath}<g class="cyc">${pair(HAND_FIST,'st-fist')}${pair(HAND_OPEN,'st-open')}</g>${a==='snapUp'?'<text x="228" y="194" font-size="13" text-anchor="middle" fill="#78716c">palms facing up</text>':''}</svg>`};
 }
 function wuRing(left,total){const r=26,c=2*Math.PI*r,o=c*(1-left/total);
   return `<svg width="70" height="70" viewBox="0 0 70 70" aria-label="${left} seconds left"><circle cx="35" cy="35" r="${r}" fill="none" stroke="#e7e0d2" stroke-width="6"/><circle cx="35" cy="35" r="${r}" fill="none" stroke="#9a3412" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${o}" transform="rotate(-90 35 35)" style="transition:stroke-dashoffset .9s linear"/><text x="35" y="41" font-size="18" font-weight="700" text-anchor="middle" fill="#1c1917">${left}</text></svg>`;}
 function wuModal(o){ // {step,title,cue,sub,art,btns,timer}
-  clearInterval(WU.animT);$('wuMini').hidden=true;
+  clearInterval(WU.animT);$('wuMini').hidden=true;wuCard('');
   const m=$('wuModal');m.hidden=false;
   $('wumStep').textContent=o.step||'Warm-up';
   $('wumDots').innerHTML=WU.on?WU_STEPS.map((s,i)=>`<i class="${i<WU.i?'done':i===WU.i?'now':''}"></i>`).join(''):'';
@@ -2870,13 +2863,13 @@ function wuModal(o){ // {step,title,cue,sub,art,btns,timer}
     WU.animT=setInterval(()=>{keys.forEach(k=>k.classList.remove('on'));const n=o.art.seq[i%(o.art.seq.length+2)];const k=keys.find(k=>k.dataset.n===n);if(k)k.classList.add('on');i++;},420);}
 }
 function wuHideModal(){clearInterval(WU.animT);$('wuModal').hidden=true;}
-function wuMiniShow(text){$('wuMini').hidden=false;$('wuMiniTxt').innerHTML=text;}
+function wuMiniShow(title,sub){wuCard(title,sub||'',[{t:'Skip',f:()=>{wuCard('');wuNext();}},{t:'End warm-up',f:()=>{wuCard('');wuFinish(false);}}]);}
 $('wumX').onclick=()=>{if(WU.on)wuFinish(false);else wuHideModal();};
-$('wuMiniShow').onclick=()=>{const st=WU_STEPS[WU.i];if(st)wuPianoIntro(st,true);};
+$('wuMiniShow').onclick=()=>wuFinish(false);
 $('wuMiniSkip').onclick=()=>{$('wuMini').hidden=true;wuNext();};
-function wuPianoIntro(st,again){
-  wuModal({step:`Warm-up · ${WU.i+1} of ${WU_STEPS.length}`,title:st.t,cue:'Watch the pattern, then play it through once.',sub:st.d,art:wuArt(st),
-    btns:[{t:again?'Back to playing':'Start playing',f:()=>{wuHideModal();wuMiniShow(`<b>${WU.i+1}/${WU_STEPS.length} · ${st.t}</b> <span>— play it through once</span>`);}},{t:'Skip',f:()=>{wuHideModal();wuNext();}},{t:'End warm-up',f:()=>wuFinish(false)}]});
+function wuPianoIntro(st){
+  wuHideModal();
+  wuMiniShow(`Warm-up ${WU.i+1}/${WU_STEPS.length} · ${st.t}`,`${st.d} Play it through once.`);
 }
 
 function wuLog(){try{return JSON.parse(localStorage.getItem('pianoTutor.wu')||'{}');}catch(e){return {};}}
@@ -2917,7 +2910,7 @@ function wuNext(){
     wuModal({step:`Warm-up · ${WU.i+1} of ${WU_STEPS.length}`,title:st.t,cue:st.cues?st.cues[0]:'',sub:st.d,art:wuArt(st),timer:wuRing(left,st.sec),
       btns:[{t:'Done',f:()=>{WU.stretchMs+=Date.now()-t0;clearInterval(WU.timer);wuNext();}},{t:'Skip',f:()=>{clearInterval(WU.timer);wuNext();}},{t:'End warm-up',f:()=>wuFinish(false)}]});
     const tick=()=>{const ci=cueAt();if(st.cues)$('wumCue').textContent=st.cues[ci];$('wumTimer').innerHTML=wuRing(left,st.sec);
-      if(st.a==='press'){const map=[2,1,3,0,4,-1];document.querySelectorAll('#wumStage .tip').forEach(t=>t.classList.toggle('on',+t.dataset.f===map[ci]));}};
+      if(st.a==='press'){const map=[2,1,3,0,4,-1];document.querySelectorAll('#wumStage .fchip').forEach(t=>t.classList.toggle('on',+t.dataset.f===map[ci]));}};
     tick();
     WU.timer=setInterval(()=>{left--;if(left<=0){WU.stretchMs+=Date.now()-t0;clearInterval(WU.timer);try{chime();}catch(e){}wuNext();return;}tick();},1000);
     return;
@@ -2928,11 +2921,11 @@ function wuNext(){
 }
 function wuExerciseDone(){ // called when a warm-up pattern is played through
   const clean=S.steps.every(x=>!x.errs&&!x.hadErr);
-  if(!clean&&!WU.retried){WU.retried=true;buildSteps();wuMiniShow(`<b>Nearly!</b> <span>Once more, slow and even.</span>`);return;}
+  if(!clean&&!WU.retried){WU.retried=true;buildSteps();wuMiniShow(`Warm-up ${WU.i+1}/${WU_STEPS.length} · Nearly!`,'Once more, slow and even.');return;}
   WU.retried=false;wuNext();
 }
 function wuFinish(done){
-  clearInterval(WU.timer);wuHideModal();$('wuMini').hidden=true;
+  clearInterval(WU.timer);wuHideModal();$('wuMini').hidden=true;wuCard('');
   const l=wuLog(),k=dayKey(),rec=l[k]||{done:false,ms:0};
   if(done){rec.done=true;try{chime();}catch(e){}}
   rec.ms=(rec.ms||0)+WU.stretchMs;l[k]=rec;wuSave(l);
@@ -2946,6 +2939,20 @@ function wuFinish(done){
   ptRender();
 }
 $('navWarm').onclick=wuStart;
+// ---- keep the iPad awake while the app is open ----
+const AWAKE={lock:null,vid:null};
+async function keepAwake(){
+  if(document.visibilityState!=='visible')return;
+  try{if('wakeLock' in navigator){if(!AWAKE.lock||AWAKE.lock.released){AWAKE.lock=await navigator.wakeLock.request('screen');}return;}}catch(e){}
+  // fallback for browsers without the Wake Lock API (older iOS web views): a tiny silent looping video
+  try{if(!AWAKE.vid){const v=document.createElement('video');v.setAttribute('playsinline','');v.setAttribute('muted','');v.muted=true;v.loop=true;v.setAttribute('aria-hidden','true');
+    v.style.cssText='position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:0;bottom:0';v.src='data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMvbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAll0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHRbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABfG1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAATxzdGJsAAAAvHN0c2QAAAAAAAAAAQAAAKxhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAAMmF2Y0MBZAAK/+EAF2dkAAqs2V7ARAAAAwAEAAADAAg8SJZYAQAEaO+8sP34+AAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAALdAAAC3QAAAAYc3R0cwAAAAAAAAABAAAAAgAAQAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAAAgAAAAEAAAAcc3RzegAAAAAAAAAAAAAAAgAAAtEAAAAMAAAAFHN0Y28AAAAAAAAAAQAAA18AAABidWR0YQAAAFptZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAC1pbHN0AAAAJal0b28AAAAdZGF0YQAAAAEAAAAATGF2ZjYwLjE2LjEwMAAAAAhmcmVlAAAC5W1kYXQAAAK3BgX//7PcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MSByZWY9MSBkZWJsb2NrPTE6MDowIGFuYWx5c2U9MHgzOjB4MyBtZT1oZXggc3VibWU9MiBwc3k9MSBwc3lfcmQ9MS4wMDowLjAwIG1peGVkX3JlZj0wIG1lX3JhbmdlPTE2IGNocm9tYV9tZT0xIHRyZWxsaXM9MCA4eDhkY3Q9MSBjcW09MCBkZWFkem9uZT0yMSwxMSBmYXN0X3Bza2lwPTEgY2hyb21hX3FwX29mZnNldD0wIHRocmVhZHM9MSBsb29rYWhlYWRfdGhyZWFkcz0xIHNsaWNlZF90aHJlYWRzPTAgbnI9MCBkZWNpbWF0ZT0xIGludGVybGFjZWQ9MCBibHVyYXlfY29tcGF0PTAgc3RpdGNoYWJsZT0xIGNvbnN0cmFpbmVkX2ludHJhPTAgYmZyYW1lcz0zIGJfcHlyYW1pZD0yIGJfYWRhcHQ9MSBiX2JpYXM9MCBkaXJlY3Q9MSB3ZWlnaHRiPTEgb3Blbl9nb3A9MCB3ZWlnaHRwPTEga2V5aW50PTI1MCBrZXlpbnRfbWluPTEgc2NlbmVjdXQ9NDAgaW50cmFfcmVmcmVzaD0wIHJjX2xvb2thaGVhZD0xMCByYz1jcmYgbWJ0cmVlPTEgY3JmPTIzLjAgcWNvbXA9MC42MCBxcG1pbj0wIHFwbWF4PTY5IHFwc3RlcD00IGlwX3JhdGlvPTEuNDAgYXE9MToxLjAwAIAAAAASZYiEABn/7H/CVX/RApEebX/xAAAACEGaIRiDH/7w';document.body.appendChild(v);AWAKE.vid=v;}
+    const pr=AWAKE.vid.play();if(pr&&pr.catch)pr.catch(()=>{});}catch(e){}
+}
+['pointerdown','keydown','touchend'].forEach(ev=>addEventListener(ev,keepAwake,{passive:true}));
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepAwake();});
+keepAwake();
+
 // ---- welcome back: recap of the last session or two, and what to work on next ----
 function songTitleOf(id){const o=[...$('demo').options].find(o=>'demo:'+o.value===id);return o?o.textContent:(DB.songs[id]&&DB.songs[id].title)||id;}
 function openSongId(id){if(id.startsWith('demo:')&&DEMOS[id.slice(5)])loadXml(DEMOS[id.slice(5)](),id);else if(DB.songs[id]&&DB.songs[id].xml)loadXml(DB.songs[id].xml,id);}
