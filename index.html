@@ -299,6 +299,13 @@ body:not(.coach) #hud #feedback{border-top:none!important}
 .rc{text-align:left;font-size:14px;color:#3f3a33;display:flex;flex-direction:column;gap:10px}
 .rc-day ul{margin:4px 0 0;padding-left:18px}.rc-day li{margin:2px 0}
 .rc-next{background:#fbf3ea;border:1px solid #f1d9c2;border-radius:4px;padding:10px 12px}.rc-next small{text-transform:uppercase;letter-spacing:.06em;color:#9a3412;font-size:11px}.rc-next p{margin:4px 0 0;font-size:15px;color:#1c1917}
+#jrny{display:inline-flex;align-items:center;gap:8px;border:1px solid #e4ddcf!important;border-radius:4px;background:#fbfaf7!important;padding:0 10px;min-height:34px;font-size:13px;color:#3f3a33!important;white-space:nowrap}
+#jrny[hidden]{display:none}#jrny .jl{font-weight:600}#jrny .jbar{width:70px;height:4px;background:#e7e0d2;position:relative}#jrny .jbar i{position:absolute;left:0;top:0;bottom:0;background:#9a3412}#jrny .jp{color:#78716c;font-variant-numeric:tabular-nums}
+.jlist{list-style:none;margin:0;padding:0;text-align:left;font-size:14px}.jlist li{display:flex;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid #f1ece2;color:#a8a29e}
+.jlist li span{width:22px;height:22px;flex:none;border-radius:50%;border:1.5px solid #d6cfc0;display:grid;place-items:center;font-size:12px}
+.jlist li.done{color:#3f3a33}.jlist li.done span{background:#3f3a33;border-color:#3f3a33;color:#fff}
+.jlist li.now{color:#9a3412;font-weight:600}.jlist li.now span{border-color:#9a3412;color:#9a3412}
+@media (max-width:760px){#jrny .jbar,#jrny .jp{display:none}}
 </style>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap">
 </head>
@@ -307,6 +314,7 @@ body:not(.coach) #hud #feedback{border-top:none!important}
   <button id="btnMenu" class="icb" aria-label="Menu"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <button id="btnPlay" aria-label="Listen" title="Hear the song"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor"/></svg></button>
   <button id="btnLib" title="Song library"><span id="libTitle">Songs</span><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><select id="songSel" aria-label="Song" style="display:none"></select>
+  <button id="jrny" hidden></button>
   <span style="flex:1"></span>
   <button id="btnTime" title="Practice time today"><span id="timeTxt">Today 0 / 15 min</span><span class="tmini"><i id="timeBar"></i></span></button>
 </header>
@@ -2939,6 +2947,36 @@ function wuFinish(done){
   ptRender();
 }
 $('navWarm').onclick=wuStart;
+// ---- journey pill in the header: which coach stage this song is at, at a glance ----
+function journeyStages(c){
+  const L=c?tempoLadder(c.target):[60,70,80],ph=c?c.phase:-1,lv=c?Math.min(c.level||0,L.length-1):0,learned=c&&c.learned,clean=c?(c.cleanDays||[]).length:0;
+  const st=(done,now)=>done?'done':now?'now':'todo';
+  const out=[{t:'Listen to it',s:st(c&&c.heard||ph>0,c&&!c.heard&&ph===0)}];
+  ['Right hand','Left hand','Both hands'].forEach((n,i)=>out.push({t:n,s:st(learned||ph>i,ph===i&&(i>0||c.heard))}));
+  L.forEach((b,i)=>out.push({t:i===L.length-1?`With the beat · ${b} BPM (book speed)`:`With the beat · ${b} BPM`,s:st(learned||clean>0||(ph===3&&lv>i),ph===3&&lv===i&&!clean)}));
+  out.push({t:'Clean at book speed (day 1)',s:st(learned||clean>0,false)});
+  out.push({t:'Clean again on another day → learned 🏆',s:st(learned,clean>0&&!learned)});
+  return out;
+}
+function jrRender(){
+  const b=$('jrny');if(!b)return;if(!S||!S.songId||S.songId.startsWith('wu:')){b.hidden=true;return;}
+  const m=songMetrics(S.songId);b.hidden=false;
+  const sig=m.stage+m.pct;if(b.dataset.sig===sig)return;b.dataset.sig=sig;
+  b.innerHTML=`<span class="jl">${m.c&&m.c.learned?'Learned 🏆':esc(m.stage)}</span><span class="jbar"><i style="width:${m.pct}%"></i></span><span class="jp">${m.pct}%</span>`;
+  b.title=`Coach journey: ${m.stage} (${m.pct}%) — tap for all stages`;
+}
+function jrShow(){
+  if(!S)return;const m=songMetrics(S.songId),c=m.c,sts=journeyStages(c);
+  wuModal({step:'Coach journey',title:S.score.title.replace(/ \(.*\)$/,''),cue:c&&c.learned?'All stages complete — learned 🏆':`${m.stage} · ${m.pct}%`,sub:'',btns:[]});
+  $('wumSub').innerHTML=`<ol class="jlist">${sts.map(x=>`<li class="${x.s}"><span>${x.s==='done'?'✓':x.s==='now'?'●':''}</span>${esc(x.t)}</li>`).join('')}</ol>`+
+    (m.last?`<p style="font-size:13px;color:#78716c;margin:10px 0 0">Last practised ${esc(new Date(String(m.last)+'T12:00').toLocaleDateString(undefined,{day:'numeric',month:'short'}))}</p>`:'');
+  const bb=$('wumBtns');bb.innerHTML='';const add=(t,f,p)=>{const e=document.createElement('button');e.textContent=t;if(p)e.className='primary';e.onclick=f;bb.appendChild(e);};
+  if(!isCoach())add('Continue in Coach',()=>{wuHideModal();setMode('coach');},true);
+  add('Close',wuHideModal,isCoach());
+}
+$('jrny').onclick=jrShow;
+setInterval(jrRender,700);
+
 // ---- one set of controls in the bottom bar: Pause · Restart step · Skip step · Test this step ----
 function ctlPaused(){return coachOn()?CO.mode==='paused':!!(S&&S.paused);}
 function frPause(){if(!S)return;S.paused=true;pbHalt();metStop();say('⏸ Paused — your place is kept. Tap Resume (or play a note) to carry on.');}
