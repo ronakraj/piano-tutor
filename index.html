@@ -2883,7 +2883,7 @@ function wuCard(title,sub,btns){
 function wuOffer(){
   if(WU.on)return;
   if(wuDoneToday()){recapShow();return;}
-  try{if(localStorage.getItem('pianoTutor.wuSkip')===dayKey()){recapShow();return;}}catch(e){}
+  try{const k=dayKey();if(localStorage.getItem('pianoTutor.wuSkip')===k||localStorage.getItem('pianoTutor.wuOffered')===k){recapShow();return;}localStorage.setItem('pianoTutor.wuOffered',k);}catch(e){}
   wuModal({step:'Daily warm-up',title:'Warm up first?',cue:'About 5 minutes',sub:'Hand exercises from the start of your Alfred book, then the C-position warm-ups and one technique exercise.',art:wuArt(WU_CORE[0]),
     btns:[{t:'Start warm-up',f:wuStart},{t:'Not today',f:()=>{try{localStorage.setItem('pianoTutor.wuSkip',dayKey());}catch(e){}wuHideModal();recapShow();}}]});
 }
@@ -2927,6 +2927,7 @@ function wuFinish(done){
   clearInterval(WU.timer);wuHideModal();$('wuMini').hidden=true;wuCard('');
   const l=wuLog(),k=dayKey(),rec=l[k]||{done:false,ms:0};
   if(done){rec.done=true;try{chime();}catch(e){}}
+  try{localStorage.setItem('pianoTutor.wuSkip',k);}catch(e){}
   rec.ms=(rec.ms||0)+WU.stretchMs;l[k]=rec;wuSave(l);
   WU.on=false;document.body.classList.remove('wu');
   const p=WU.prev;if(WU.mode==='coach')document.body.classList.add('coach');
