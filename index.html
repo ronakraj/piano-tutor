@@ -390,6 +390,9 @@ body:not(.coach) #hud #feedback{border-top:none!important}
       <textarea id="xfer" placeholder="Exported progress appears here; paste here to import"></textarea><br>
       <button id="btnExport">Export</button> <button id="btnImport">Import</button>
     </details>
+    <div style="margin-top:12px"><label for="syncCode"><b>Home Screen widget sync</b></label><br>
+    <input id="syncCode" type="text" placeholder="Sync code" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" style="width:180px"> <button id="btnSync">Save &amp; sync</button>
+    <p class="hint" id="syncMsg">Off. With a code, only your minutes per day are sent, through ntfy.sh.</p></div>
   </details>
   <details>
     <summary>Songs</summary>
@@ -2367,6 +2370,27 @@ let ptLast=Date.now();
 setInterval(()=>{const now=Date.now(),dt=now-ptLast;ptLast=now; // listening to the song counts as practice too
   if(PB.on&&dt<5000){const d=dayRec();if(d){d.ms+=dt;clearTimeout(logPress.t);logPress.t=setTimeout(dbSave,1500);}}
   ptRender();},1000);
+// ---- Home Screen widget sync: seconds played per day (last 5 weeks) go to ntfy.sh under the code typed in settings ----
+const SYNC={sent:'',at:0,busy:false};
+const syncCode=()=>{try{return localStorage.getItem('pianoTutor.sync')||'';}catch(e){return '';}};
+function syncDays(){const o={};for(let i=0;i<35;i++){const d=new Date();d.setDate(d.getDate()-i);const k=dayKey(d),s=Math.round((i?dayMsAll(k):todayMsLive())/1000);if(s>0)o[k]=s;}return o;}
+const syncSay=t=>{const e=$('syncMsg');if(e)e.textContent=t;};
+async function syncSend(leaving){const code=syncCode();if(!code||SYNC.busy)return;
+  const days=syncDays(),key=JSON.stringify(days);if(key===SYNC.sent)return;
+  SYNC.busy=true;SYNC.at=Date.now();
+  try{const r=await fetch('https://ntfy.sh/'+encodeURIComponent(code),{method:'POST',body:JSON.stringify({v:1,days}),keepalive:!!leaving});
+    if(!r.ok)throw new Error('HTTP '+r.status);SYNC.sent=key;
+    syncSay('Synced at '+new Date().toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})+'. Only your minutes per day are sent, through ntfy.sh.');
+  }catch(e){syncSay('Could not sync. It tries again while this page is open.');}
+  SYNC.busy=false;}
+$('syncCode').value=syncCode();
+$('btnSync').onclick=()=>{const c=$('syncCode').value.trim().toLowerCase();
+  if(c&&!/^[a-z0-9_-]{12,64}$/.test(c)){syncSay('That code does not look right. Check it and try again.');return;}
+  try{localStorage.setItem('pianoTutor.sync',c);}catch(e){syncSay('This browser cannot save the code.');return;}
+  SYNC.sent='';if(c){syncSay('Syncing…');syncSend();}else syncSay('Off. Nothing is sent.');};
+setInterval(()=>{if(Date.now()-SYNC.at>120000)syncSend();},5000); // at most every 2 minutes, and only when the minutes changed
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')syncSend(true);});
+window.addEventListener('pagehide',()=>syncSend(true));
 // ---- new layout: menu, toolbar toggles, status-bar progress ----
 $('btnMenu').onclick=()=>{openPane('navPane');ptRender();};
 $('navPractice').onclick=closeDrawer;
@@ -2685,7 +2709,7 @@ function renderAllDash(){
   h+=`<div class="dsec"><h3>Practice calendar <span class="hint">(last 12 weeks · darker = more songs that day)</span></h3>${calSvg(k=>(daySongs[k]||[]).length,(k,v)=>v?daySongs[k].join(', '):'no practice')}<div class="dtip"></div></div>`;
   h+=`<div class="dsec"><h3>All songs <span class="hint">(tap a song for its details)</span></h3><div class="srow hdr"><span>Song</span><span>Progress</span><span class="num">Days</span><span class="num opt">Last played</span><span class="num opt">Best run</span><span class="num">Weak bars</span></div>`+
     ms.map(m=>`<div class="srow" data-id="${esc(m.id)}"><span><b>${esc(m.title)}</b><br><span class="stage">${esc(m.stage)}</span></span>${jbar(m.pct)}<span class="num">${m.days.length}</span><span class="num opt">${fmtDay(m.last)}</span><span class="num opt">${m.best==null?'—':m.best+'%'}</span><span class="num">${m.weak.length?'⚠ '+m.weak.length:m.days.length?'✓ 0':'—'}</span></div>`).join('')+'</div>';
-  h+=`<p class="hint">Days, practice time and note accuracy are fully tracked from 20 Nov 2026; earlier days come from your saved run-throughs and coach progress. Progress is saved on this device only — use Settings › My progress › Export to move it.</p>`;
+  h+=`<p class="hint">Days, practice time and note accuracy are fully tracked from 20 Nov 2026; earlier days come from your saved run-throughs and coach progress. Progress is saved on this device (widget sync sends only minutes per day) — use Settings › My progress › Export to move it.</p>`;
   $('dashBody').innerHTML=h;
 }
 function renderSongDash(id){
