@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self'; connect-src https://ntfy.sh; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Piano Tutor</title>
@@ -77,8 +78,7 @@ body.coach #stats{display:none}
 #coach .cact{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid #ede9fe}
 #coach .cact button{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;min-height:40px;border-radius:99px;border:1.5px solid #ddd6fe;background:#f5f3ff;color:#5b21b6;font-size:14px;font-weight:600;cursor:pointer;transition:background .15s,transform .1s}
 #coach .cact button:hover{background:#ede9fe;border-color:#c4b5fd}#coach .cact button:active{transform:scale(.97)}
-#coach .cact #coTestOut{background:#7c3aed;color:#fff;border-color:#7c3aed}#coach .cact #coTestOut:hover{background:#6d28d9}
-#coach .cact #coOver{margin-left:auto;background:#fff;color:#64748b;border-color:#e2e8f0}#coach .cact #coOver.warn{background:#fef2f2;color:#b91c1c;border-color:#fca5a5}#coach button.link{border:none;background:none;color:#7c3aed;padding:0;min-height:0;font-size:13px;font-weight:600}
+#coach .cact #coTestOut{background:#7c3aed;color:#fff;border-color:#7c3aed}#coach .cact #coTestOut:hover{background:#6d28d9}#coach button.link{border:none;background:none;color:#7c3aed;padding:0;min-height:0;font-size:13px;font-weight:600}
 #modeBtns button{border-radius:0;margin-right:-1px}#modeBtns button:first-child{border-radius:8px 0 0 8px}#modeBtns button:last-child{border-radius:0 8px 8px 0}#modeBtns button.on{background:#7c3aed;color:#fff;border-color:#7c3aed}
 header{gap:8px;padding:8px 12px}header h1{font-size:20px;margin:0}
 #songSel{max-width:240px}
@@ -89,7 +89,7 @@ main{max-width:none;padding:8px 12px}
 .bar{margin-bottom:8px}
 #feedback{margin:6px 0;padding:8px 12px;min-height:0;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
 #feedback #msg{font-size:17px;margin:0;flex:1 1 300px}#feedback #next{flex:none}
-#beat{order:9;font-size:20px;color:#94a3b8}#spInfo{font-size:13px;color:#7c3aed;flex-basis:100%}#spInfo:empty,#stats:empty{display:none}
+#beat{order:9;font-size:20px;color:#94a3b8}#stats:empty{display:none}
 .pane{position:fixed;top:0;right:0;bottom:0;width:min(440px,94vw);background:#f8fafc;box-shadow:-6px 0 24px rgba(0,0,0,.18);transform:translateX(105%);transition:transform .22s;overflow-y:auto;z-index:20;padding:0 12px 24px}
 .pane.open{transform:none}
 #drawerBg{position:fixed;inset:0;background:rgba(15,23,42,.35);display:none;z-index:19}body.drawer #drawerBg{display:block}
@@ -130,7 +130,7 @@ header{background:#292524}header select,header button{background:#44403c;color:#
 .blist{font-size:14px;margin:4px 0}.blist button{margin:3px 4px 0 0}
 .dtip{font-size:12px;color:#57534e;min-height:16px;margin-top:4px}
 /* song library */
-#btnLib{display:inline-flex;align-items:center;gap:7px;max-width:320px;font-weight:600}#libTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#btnLib .caret{opacity:.6;font-size:12px}
+#btnLib{display:inline-flex;align-items:center;gap:7px;max-width:320px;font-weight:600}#libTitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #libPane{top:50%;left:50%;right:auto;bottom:auto;width:min(1180px,97vw);max-height:92vh;border-radius:16px;padding:0 20px 22px;transform:translate(-50%,-46%) scale(.97);opacity:0;visibility:hidden;transition:transform .18s,opacity .18s,visibility .18s;box-shadow:0 24px 70px rgba(30,20,10,.35);background:#f3eee4}
 #libPane.open{transform:translate(-50%,-50%);opacity:1;visibility:visible}
 #libPane .dhead{background:#f3eee4;border-radius:16px 16px 0 0;font-family:Georgia,'Times New Roman',serif;font-size:21px;gap:10px;flex-wrap:wrap}
@@ -182,8 +182,6 @@ main{padding:0}
 .tog .state{font-style:normal;font-weight:400;color:#78716c}.tog.on .state{color:#d6d3d1}
 .bpm{font-size:12px!important;color:#78716c!important}.bpm input{width:58px;min-height:32px;padding:2px 6px}
 #tools:not(.met-on) .bpm{display:none!important}
-.tbtn{display:inline-flex;align-items:center;gap:6px;border:none;background:none;color:#3f3a33;font-size:13px;font-weight:500;padding:0 9px;min-height:38px}
-.fctl{display:inline-flex;align-items:center}.fctl[hidden]{display:none!important}
 body.coach #handBtns,body.coach #metTog,body.coach .bpm{opacity:.6;pointer-events:none}
 #scoreWrap{margin:14px auto 0;max-width:1160px;width:calc(100% - 28px);border:none;border-radius:2px;box-shadow:0 1px 3px rgba(60,40,10,.14)}
 #dock{max-width:1160px;margin:0 auto;padding:10px 14px 4px}
@@ -202,10 +200,6 @@ body.coach #handBtns,body.coach #metTog,body.coach .bpm{opacity:.6;pointer-event
 #feedback.bad{border-color:#dc2626!important;background:#fef2f2!important}#feedback.good{border-color:#16a34a!important;background:#f0fdf4!important}
 .chip{border-radius:3px;background:#f3eee4!important;color:#1c1917}.chip.lh{background:#ece7f5!important}.chip.done{background:#dcfce7!important}
 #status{position:fixed;left:0;right:0;bottom:0;z-index:15;display:flex;flex-wrap:wrap;align-items:center;column-gap:12px;row-gap:4px;min-height:60px;padding:6px 18px calc(6px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid #e4ddcf;font-size:13px;color:#57534e}
-#stProg{display:flex;flex-direction:column;gap:5px;min-width:120px}
-#stProg b{font-size:14px;color:#1c1917;font-weight:600;white-space:nowrap}
-.segs{display:flex;gap:3px}.segs i{width:24px;height:4px;background:#e7e0d2}.segs i.on{background:#9a3412}
-.lbar{width:140px;height:4px;background:#e7e0d2;position:relative}.lbar i{position:absolute;left:0;top:0;bottom:0;background:#9a3412}
 #btnMidi{border:none;background:none;color:#57534e;font-size:13px;padding:0 4px;min-height:40px;gap:7px}
 #btnMidi .dot{width:8px;height:8px}#btnMidi.on{color:#166534}
 #stStep{white-space:nowrap}#stStep .cstep{margin:0;font-size:13px;color:#57534e}
@@ -213,7 +207,6 @@ body.coach #handBtns,body.coach #metTog,body.coach .bpm{opacity:.6;pointer-event
 #stActions .cact button{border:none;background:none;color:#57534e;font-size:13px;font-weight:500;padding:0 10px;min-height:40px;border-radius:4px;cursor:pointer}
 #stActions .cact button:hover{background:#f5f2ec}
 #stActions .cact #ctPause{min-width:96px}#stActions .cact .pri{background:#9a3412;color:#fff;font-weight:600;padding:0 16px;min-height:38px}#stActions .cact #coTestOut{background:#9a3412;color:#fff;font-weight:600;padding:0 16px;min-height:38px}
-#stActions .cact #coOver.warn{color:#b91c1c;background:#fef2f2}
 #navPane{left:0;right:auto;width:280px;max-width:86vw;background:#1c1917;color:#e7e5e4;transform:translateX(-105%);display:flex;flex-direction:column;gap:4px;padding:14px 12px calc(14px + env(safe-area-inset-bottom));box-shadow:4px 0 24px rgba(0,0,0,.25)}
 #navPane.open{transform:none}
 .nhead{display:flex;align-items:center;justify-content:space-between;padding:0 0 12px 14px;font-family:'Source Serif 4',Georgia,serif;font-size:19px;font-weight:600;color:#fff}
@@ -246,7 +239,6 @@ body.coach #handBtns,body.coach #metTog,body.coach .bpm{opacity:.6;pointer-event
 #hud #feedback.bad{animation:shake .3s}
 #hud #next{font-size:12px;color:#57534e;text-align:left;display:block}#hud #next .chip{background:none!important;padding:0;margin:0 6px 0 0;font-weight:600;color:#1c1917}#hud #next .chip.done{color:#166534}
 #hud #beat{display:none}
-#hud #spInfo{font-size:12px;color:#57534e}
 body.coach #hud #feedback{border-top:1px solid #f1ece2!important;padding-top:6px}
 #hud #feedback,#hud #feedback *{text-align:left!important;justify-content:flex-start!important}#hudWarn:empty{display:none}#hudWarn{font-size:12px;color:#92400e;border-top:1px solid #f1ece2;padding-top:6px}#hudWarn b{color:#92400e}
 
@@ -284,9 +276,6 @@ body:not(.coach) #hud #feedback{border-top:none!important}
 .wum-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
 .wum-btns button{min-height:44px;padding:0 20px;font-size:15px;border-radius:4px;border:1px solid #d6cfc0;background:#fff;color:#3f3a33}
 .wum-btns button.primary{background:#9a3412;border-color:#9a3412;color:#fff;font-weight:600}
-#wuMini{position:fixed;left:50%;top:118px;width:min(640px,calc(100vw - 24px));transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:12px;background:#1c1917;color:#fff;padding:8px 10px 8px 16px;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.25);font-size:14px;max-width:calc(100vw - 24px)}
-#wuMini[hidden]{display:none}#wuMiniTxt{display:flex;flex-direction:column;gap:2px;text-align:left}#wuMini b{font-weight:600;font-size:15px}#wuMini span{color:#d6d3d1;font-size:13px}
-#wuMini button{border:none;background:#44403c;color:#fff;font-size:13px;min-height:34px;padding:0 12px;border-radius:4px}
 /* warm-up illustrations */
 .cyc .st-fist{animation:showFist 2.4s ease-in-out infinite}.cyc .st-open{animation:showOpen 2.4s ease-in-out infinite}
 @keyframes showFist{0%,42%{opacity:1}50%,92%{opacity:0}100%{opacity:1}}
@@ -308,6 +297,14 @@ body:not(.coach) #hud #feedback{border-top:none!important}
 .jlist li.done{color:#3f3a33}.jlist li.done span{background:#3f3a33;border-color:#3f3a33;color:#fff}
 .jlist li.now{color:#9a3412;font-weight:600}.jlist li.now span{border-color:#9a3412;color:#9a3412}
 @media (max-width:760px){#jrny .jbar,#jrny .jp{display:none}}
+.thgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;text-align:left}
+.thcard{display:flex;flex-direction:column;gap:4px;align-items:flex-start;text-align:left;border:1px solid #e4ddcf;background:#fff;border-radius:4px;padding:12px 14px;min-height:96px}
+.thcard b{font-size:16px;color:#1c1917}.thcard span{font-size:13px;color:#57534e}.thcard em{font-style:normal;font-size:12px;color:#166534;margin-top:auto}
+.thcard:hover{border-color:#9a3412}
+body.th #hud #coach{display:none}body.th #modeBtns{opacity:.5;pointer-events:none}
+.rc-bk{margin:10px 0 0;padding:8px 10px;background:#fefce8;border:1px solid #fde68a;border-radius:4px;font-size:14px;text-align:left}
+@media (max-width:600px){.thgrid{grid-template-columns:minmax(0,1fr)}}
+.ins ul{margin:6px 0 0;padding-left:18px}.ins li{margin:4px 0;font-size:14px;line-height:1.45}
 </style>
 </head>
 <body class="coach">
@@ -329,7 +326,6 @@ body:not(.coach) #hud #feedback{border-top:none!important}
     <label class="tog" title="Show note names on the notes"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>Note names <input type="checkbox" id="names"></label>
     <label class="tog" title="Show the on-screen keyboard"><svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v8M12 5v8M16 5v8M8 13v6M12 13v6M16 13v6"/></svg>Keyboard <input type="checkbox" id="showKb" checked></label>
     <span style="flex:1"></span>
-    <span class="free fctl" hidden><button id="btnRestart" class="tbtn"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg>Restart</button><button id="btnBack" class="tbtn" aria-label="Back one step"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button id="btnSkip" class="tbtn" aria-label="Skip one step"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></span>
     <span id="modeBtns" class="seg" role="group" aria-label="Mode"><button data-mode="coach">Coach</button><button data-mode="free" title="Free practice">Free</button></span>
   </div>
 
@@ -338,7 +334,7 @@ body:not(.coach) #hud #feedback{border-top:none!important}
   <div id="hud">
   <div id="wuCard" style="display:none"></div>
   <div id="coach"></div>
-  <div id="feedback"><span id="beat"></span><div id="msg">Load a score and press the first note.</div><div id="next"></div><div id="stats"></div><div id="spInfo"></div></div>
+  <div id="feedback"><span id="beat"></span><div id="msg">Load a score and press the first note.</div><div id="next"></div><div id="stats"></div></div>
   <div id="hudWarn"></div>
   </div>
   </div>
@@ -358,16 +354,17 @@ body:not(.coach) #hud #feedback{border-top:none!important}
   <div class="wum-top"><span id="wumStep"></span><div id="wumDots"></div><button class="icb" id="wumX" aria-label="Close warm-up">✕</button></div>
   <div id="wumStage"></div><h2 id="wumTitle"></h2><p id="wumCue"></p><p id="wumSub"></p><div id="wumTimer"></div><div class="wum-btns" id="wumBtns"></div>
 </div></div>
-<div id="wuMini" hidden><span id="wuMiniTxt"></span><button id="wuMiniSkip">Skip</button><button id="wuMiniShow">End warm-up</button></div>
 <aside id="navPane" class="pane" aria-label="Menu">
   <div class="nhead"><span>Piano Tutor</span><button class="paneClose icb" aria-label="Close menu"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <button class="nav on" id="navPractice"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>Practice</button>
   <button class="nav" id="navLib"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10a4 4 0 0 1 4 4v12H9a4 4 0 0 1-4-4z"/><path d="M5 16a4 4 0 0 1 4-4h10"/></svg>Song library</button>
   <button class="nav" id="btnDash"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>My progress</button>
   <button class="nav" id="navWarm"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M7 12V6a1.5 1.5 0 0 1 3 0v5M10 11V4.5a1.5 1.5 0 0 1 3 0V11M13 11V5.5a1.5 1.5 0 0 1 3 0V13M16 9.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2.5-4a1.5 1.5 0 0 1 2.5-1.6L7 14"/></svg>Warm-up<span id="navWarmTick" style="margin-left:auto;color:#4ade80"></span></button>
+  <button class="nav" id="navTheory"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 11h18M3 15h18"/><circle cx="9" cy="15" r="2.2" fill="currentColor"/><path d="M11.2 15V5"/></svg>Theory drills</button>
   <button class="nav" id="navTest"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg>Test whole song</button>
   <button class="nav" id="navTime"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>Practice time</button>
   <button class="nav" id="navReset"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4"/></svg>Reset song progress</button>
+  <button class="nav" id="navBackup"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Back up progress</button>
   <button class="nav" id="btnWords"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg>Music words</button>
   <button class="nav" id="btnMore"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>Settings</button>
   <span style="flex:1"></span>
@@ -385,11 +382,15 @@ body:not(.coach) #hud #feedback{border-top:none!important}
   <details id="prog">
     <summary>My progress</summary>
     <div id="progBody"></div>
-    <p class="hint">To start a song from scratch or test yourself on it, use <b>↺ Start over</b> or <b>🎯 Test me</b> on the coach box.</p>
-    <details><summary>Back up / move progress</summary>
-      <p class="hint">Progress is saved in this browser on this device. Export it to keep a backup or move it to another device (paste it into Import there).</p>
-      <textarea id="xfer" placeholder="Exported progress appears here; paste here to import"></textarea><br>
-      <button id="btnExport">Export</button> <button id="btnImport">Import</button>
+    <p class="hint">To start a song from scratch use <b>☰ → Reset song progress</b>; to test yourself use <b>Test this step</b> or <b>☰ → Test whole song</b>.</p>
+    <details id="bkBox"><summary>Back up &amp; restore</summary>
+      <p class="hint">Your progress lives only in this browser on this iPad. Keep a backup file somewhere safe (Files or iCloud Drive) so you can't lose it, or to move to another device.</p>
+      <p><b id="bkAge"></b></p>
+      <p><button id="btnBkSave" class="primary">Save backup file</button> <button id="btnExport">Copy backup text</button></p>
+      <p><label>Restore from a file <input type="file" id="bkFile" accept=".json,application/json,text/plain"></label></p>
+      <textarea id="xfer" placeholder="…or paste backup text here"></textarea><br>
+      <button id="btnImport">Restore pasted text</button>
+      <p class="hint" id="bkMsg"></p>
     </details>
     <div style="margin-top:12px"><label for="syncCode"><b>Home Screen widget sync</b></label><br>
     <input id="syncCode" type="text" placeholder="Sync code" autocapitalize="off" autocorrect="off" autocomplete="off" spellcheck="false" style="width:180px"> <button id="btnSync">Save &amp; sync</button>
@@ -410,7 +411,7 @@ body:not(.coach) #hud #feedback{border-top:none!important}
   </details>
   <details hidden>
     <summary>Free practice options</summary>
-    <input type="checkbox" id="seq" hidden><input type="checkbox" id="sp" hidden><input type="number" id="spNeed" value="5" hidden>
+    
     <input type="number" id="mFrom" min="1" value="1" hidden><input type="number" id="mTo" min="1" value="1" hidden>
     <select id="hands" style="display:none"><option value="both">Both</option><option value="right">Right only</option><option value="left">Left only</option></select>
   </details>
@@ -459,6 +460,8 @@ body:not(.coach) #hud #feedback{border-top:none!important}
     <div id="wordList"></div>
   </div>
 </aside>
+<script src="core.js"></script>
+<script src="songs.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

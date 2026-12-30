@@ -1,700 +1,5 @@
-'use strict';
-// ---------- constants & helpers ----------
-const STEP_SEMI={C:0,D:2,E:4,F:5,G:7,A:9,B:11}, STEP_IDX={C:0,D:1,E:2,F:3,G:4,A:5,B:6};
-const NAMES=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
-const ACC={'-2':'𝄫','-1':'♭','0':'♮','1':'♯','2':'𝄪'};
-const midiName=m=>NAMES[m%12]+(Math.floor(m/12)-1);
-const $=id=>document.getElementById(id);
-const SVGNS='http://www.w3.org/2000/svg';
-function el(n,a,p){const e=document.createElementNS(SVGNS,n);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
-
-// ---------- MusicXML parsing ----------
-function typeFromDur(q){return q>=4?'whole':q>=2?'half':q>=1?'quarter':q>=.5?'eighth':'16th';}
-function parseScore(xmlText){
-  if(xmlText.length>MAX_XML)throw new Error('That score is too big to open.');
-  const doc=new DOMParser().parseFromString(xmlText,'application/xml');
-  if(doc.querySelector('parsererror'))throw new Error('That is not valid MusicXML.');
-  if(doc.documentElement.nodeName==='score-timewise')throw new Error('Please export "partwise" MusicXML.');
-  const title=(doc.querySelector('work-title')||doc.querySelector('movement-title'))?.textContent||'Untitled';
-  const parts=[...doc.documentElement.children].filter(n=>n.nodeName==='part');
-  const notes=[],measures=[],clefs={},dirs=[];let staffBase=0;
-  parts.forEach((part,pi)=>{
-    let divisions=1,fifths=0,beats='4',beatType='4',nstaves=1,tQ=0,prevTime='';
-    [...part.children].filter(n=>n.nodeName==='measure').forEach((m,mi)=>{
-      let cur=0,maxCur=0,lastStart=0,timeChanged=false;
-      for(const c of m.children){
-        const q=n=>c.querySelector(':scope > '+n);
-        if(c.nodeName==='attributes'){
-          const d=q('divisions');if(d)divisions=+d.textContent;
-          const k=q('key > fifths');if(k)fifths=+k.textContent;
-          const tm=q('time');if(tm){beats=tm.querySelector('beats').textContent;beatType=tm.querySelector('beat-type').textContent;}
-          const st=q('staves');if(st)nstaves=+st.textContent;
-          c.querySelectorAll(':scope > clef').forEach(cl=>{clefs[staffBase+(+(cl.getAttribute('number')||1))-1]=cl.querySelector('sign').textContent;});
-        }else if(c.nodeName==='backup'){cur-=+q('duration').textContent;}
-        else if(c.nodeName==='forward'){cur+=+q('duration').textContent;maxCur=Math.max(maxCur,cur);}
-        else if(c.nodeName==='direction'){
-          const off=+(q('offset')?.textContent||0),t=tQ+(cur+off)/divisions,staff=staffBase+(+(q('staff')?.textContent||1))-1,pl=c.getAttribute('placement')||'';
-          c.querySelectorAll(':scope > direction-type').forEach(dt=>{
-            const dy=dt.querySelector('dynamics');if(dy&&dy.firstElementChild)dirs.push({t,staff,measure:mi,kind:'dyn',text:dy.firstElementChild.nodeName,pl});
-            const w=dt.querySelector('words');if(w&&w.textContent.trim())dirs.push({t,staff,measure:mi,kind:w.getAttribute('enclosure')==='none'?'chord':'words',text:w.textContent.trim(),pl,italic:(w.getAttribute('font-style')==='italic')});
-            const wd=dt.querySelector('wedge');if(wd&&wd.getAttribute('type')!=='stop')dirs.push({t,staff,measure:mi,kind:'words',text:wd.getAttribute('type')==='crescendo'?'cresc.':'dim.',pl:'below',italic:true});
-          });
-        }
-        else if(c.nodeName==='note'){
-          if(q('grace')||q('cue'))continue;
-          const isChord=!!q('chord'),dur=+(q('duration')?.textContent||0);
-          const start=isChord?lastStart:cur;
-          if(!isChord){lastStart=cur;cur+=dur;maxCur=Math.max(maxCur,cur);}
-          const staff=staffBase+(+(q('staff')?.textContent||1))-1;
-          const durQ=dur/divisions;
-          const n={t:tQ+start/divisions,dur:durQ,staff,measure:mi,voice:q('voice')?.textContent||'1',
-            type:q('type')?.textContent||typeFromDur(durQ),dots:c.querySelectorAll(':scope > dot').length,
-            rest:!!q('rest'),tieStop:false,tieStart:false};
-          c.querySelectorAll(':scope > tie').forEach(t=>{if(t.getAttribute('type')==='stop')n.tieStop=true;else n.tieStart=true;});
-          if(!n.rest){
-            const p=q('pitch');n.step=p.querySelector('step').textContent;
-            n.alter=+(p.querySelector('alter')?.textContent||0);n.octave=+p.querySelector('octave').textContent;
-            n.midi=12*(n.octave+1)+STEP_SEMI[n.step]+n.alter;
-            n.name=n.step+(ACC[n.alter]&&n.alter?ACC[n.alter]:'')+n.octave;
-            n.pos=n.octave*7+STEP_IDX[n.step];
-          }
-          const fg=c.querySelector(':scope > notations fingering');if(fg)n.finger=fg.textContent.trim();
-          if(c.querySelector(':scope > notations fermata'))n.ferm=true;if(c.querySelector(':scope > notations accent'))n.accent=true;if(c.querySelector(':scope > notations staccato'))n.stacc=true;
-          const ly=c.querySelector(':scope > lyric');if(ly){const tx=ly.querySelector('text');if(tx)n.lyric={text:tx.textContent,syl:ly.querySelector('syllabic')?.textContent||'single'};}
-          notes.push(n);
-        }
-      }
-      const lenQ=maxCur/divisions;
-      if(pi===0){measures.push({startQ:tQ,lenQ,fifths,beats,beatType});}
-      tQ+=lenQ;
-    });
-    staffBase+=nstaves;
-  });
-  const used=notes.filter(n=>n.staff<2);
-  if(!used.some(n=>!n.rest))throw new Error('No notes found in that file.');
-  return {title,notes:used,measures,clefs,dirs:dirs.filter(d=>d.staff<2)};
-}
-const MAX_FILE=5*1024*1024,MAX_XML=20*1024*1024;
-async function unzipMxl(buf){
-  if(buf.byteLength>MAX_FILE)throw new Error('That file is too big (over 5 MB).');
-  const dv=new DataView(buf),u8=new Uint8Array(buf);let eocd=-1;
-  for(let i=u8.length-22;i>=0;i--){if(dv.getUint32(i,true)===0x06054b50){eocd=i;break;}}
-  if(eocd<0)throw new Error('Not a valid .mxl file');
-  const cnt=dv.getUint16(eocd+10,true);let p=dv.getUint32(eocd+16,true);const entries=[];
-  for(let i=0;i<cnt;i++){
-    const method=dv.getUint16(p+10,true),csize=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lho=dv.getUint32(p+42,true);
-    entries.push({name:new TextDecoder().decode(u8.subarray(p+46,p+46+nl)),method,csize,lho});p+=46+nl+xl+cl;
-  }
-  const read=async e=>{
-    const start=e.lho+30+dv.getUint16(e.lho+26,true)+dv.getUint16(e.lho+28,true),data=u8.subarray(start,start+e.csize);
-    if(e.method===0)return new TextDecoder().decode(data);
-    // stop early if the file unpacks to more than MAX_XML (guards against "zip bombs")
-    const rd=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),parts=[];let n=0;
-    for(;;){const {done,value}=await rd.read();if(done)break;n+=value.length;if(n>MAX_XML){rd.cancel();throw new Error('That file unpacks to something far too big.');}parts.push(value);}
-    return new TextDecoder().decode(await new Blob(parts).arrayBuffer());
-  };
-  let target;const cont=entries.find(e=>e.name==='META-INF/container.xml');
-  if(cont){const m=/full-path="([^"]+)"/.exec(await read(cont));if(m)target=entries.find(e=>e.name===m[1]);}
-  if(!target)target=entries.find(e=>/\.(xml|musicxml)$/i.test(e.name)&&!e.name.startsWith('META-INF'));
-  return read(target);
-}
-
-// ---------- demo scores ----------
-function buildXML(title,fifths,measures,beats=4){
-  const DUR={w:24,h:12,q:6,e:3,t:2},TYPE={w:'whole',h:'half',q:'quarter',e:'eighth',t:'eighth'}; // t = eighth-note triplet
-  const toXml=(str,staff,lys)=>{let total=0,out='',li=0;
-    for(let tok of str.trim().split(/\s+/)){
-      const fm=/\{([^}]*)\}$/.exec(tok);const fings=fm?fm[1].split('/'):[];if(fm)tok=tok.slice(0,fm.index);const [ps0,d0]=tok.split(':');const tS=ps0[0]==='_',tB=d0.endsWith('~'),ps=ps0.replace(/^_/,''),d=d0.replace('~','');const dot=d.endsWith('.');const base=d.replace('.','');
-      const dur=DUR[base]*(dot?1.5:1);total+=dur;
-      ps.split('+').forEach((p,i)=>{
-        out+='<note>'+(i?'<chord/>':'');
-        if(p==='r')out+='<rest/>';else{const m=/^([A-G])([#b]?)(\d)$/.exec(p);
-          out+=`<pitch><step>${m[1]}</step>${m[2]?`<alter>${m[2]==='#'?1:-1}</alter>`:''}<octave>${m[3]}</octave></pitch>`;}
-        let ext='';const fi=(fings[i]||'').replace(/[^0-9]/g,''),mk=(fings.join('/').match(/[F>s]/g)||[]);let nt='';
-        if(fi)nt+=`<technical><fingering>${fi}</fingering></technical>`;
-        if(!i){if(mk.includes('F'))nt+='<fermata/>';if(mk.includes('>')||mk.includes('s'))nt+=`<articulations>${mk.includes('>')?'<accent/>':''}${mk.includes('s')?'<staccato/>':''}</articulations>`;}
-        if(nt)ext+=`<notations>${nt}</notations>`;
-        if(!i&&p!=='r'&&!tS&&lys){const w=lys[li++];if(w&&w!=='_'){const cont=w.endsWith('-'),prev=li>1&&(lys[li-2]||'').endsWith('-');
-          ext+=`<lyric number="1"><syllabic>${prev?(cont?'middle':'end'):(cont?'begin':'single')}</syllabic><text>${esc(w.replace(/-$/,'').replace(/~/g,' '))}</text></lyric>`;}}
-        out+=`<duration>${dur}</duration>${tS?'<tie type="stop"/>':''}${tB?'<tie type="start"/>':''}<type>${TYPE[base]}</type>${dot?'<dot/>':''}${base==='t'?'<time-modification><actual-notes>3</actual-notes><normal-notes>2</normal-notes></time-modification>':''}<staff>${staff}</staff>${ext}</note>`;
-      });}
-    return [out,total];};
-  let x=`<?xml version="1.0"?><score-partwise><work><work-title>${title}</work-title></work><part-list><score-part id="P1"/></part-list><part id="P1">`;
-  let curB=beats; // a measure may set b (beats) to change the time signature
-  const AN=(typeof ANN!=='undefined'&&ANNK&&ANN[ANNK])||{}; // book markings for this song, by bar number
-  measures=measures.map((m,i)=>{const a=AN[i+1];if(!a)return m;const o=Object.assign({},m,a);
-    const fz=(str,f)=>{if(!f)return str;const fs=f.trim().split(/\s+/);return str.trim().split(/\s+/).map((t,j)=>fs[j]&&fs[j]!=='.'&&!t.startsWith('r')?t+'{'+fs[j]+'}':t).join(' ');};
-    o.rh=fz(o.rh,a.frh);o.lh=fz(o.lh,a.flh);return o;});
-  measures.forEach((m,i)=>{
-    let lys=m.ly?m.ly.trim().split(/\s+/):null,rhHas=/[A-G]/.test(m.rh),onL=m.lyOn==='lh'||(!rhHas&&lys);let lyR=onL?null:lys,lyL=onL?lys:null;
-    if(lys&&m.lyOn==='both'){ // syllables follow the melody back and forth between the hands, in time order
-      const ev=(str,st)=>{let t=0;const o=[];str.trim().split(/\s+/).forEach(tok=>{const tk=tok.replace(/\{[^}]*\}$/,''),[ps,d]=tk.split(':');const dd=d.replace('~','');const b=DUR[dd.replace('.','')]*(dd.endsWith('.')?1.5:1);
-        if(!ps.startsWith('r')&&!ps.startsWith('_'))o.push({t,st});t+=b;});return o;};
-      const all=[...ev(m.rh,'r'),...ev(m.lh,'l')].sort((a,b)=>a.t-b.t||(a.st<b.st?-1:1));lyR=[];lyL=[];
-      all.forEach((e,k)=>(e.st==='r'?lyR:lyL).push(lys[k]||'_'));}
-    const [r,tot]=toXml(m.rh,1,lyR),[l]=toXml(m.lh,2,lyL);
-    let dx='';
-    (m.dyn||'').trim().split(/\s+/).filter(Boolean).forEach(d=>{const [v,b]=d.split('@');dx+=`<direction placement="below"><direction-type><dynamics><${v}/></dynamics></direction-type>${b?`<offset>${Math.round(+b*6)}</offset>`:''}<staff>${m.dynOn==='lh'?2:1}</staff></direction>`;});
-    (m.ch||'').trim().split(/\s+/).filter(Boolean).forEach(c=>{const [v,b]=c.split('@');dx+=`<direction placement="above"><direction-type><words font-weight="normal" enclosure="none">${esc(v)}</words></direction-type>${b?`<offset>${Math.round(+b*6)}</offset>`:''}<staff>1</staff></direction>`;});
-    if(m.txt)[].concat(m.txt).forEach(w=>{const [v,b]=w.split('@');const above=!/^(cresc|dim|decresc|rit|a tempo|legato|simile)/i.test(v);
-      dx+=`<direction placement="${above?'above':'below'}"><direction-type><words${above?'':' font-style="italic"'}>${esc(v)}</words></direction-type>${b?`<offset>${Math.round(+b*6)}</offset>`:''}<staff>1</staff></direction>`;});
-    x+=`<measure number="${i+1}">`;
-    if(i===0&&m.b)curB=m.b;
-    if(i>0&&m.b&&m.b!==curB){curB=m.b;x+=`<attributes><time><beats>${curB}</beats><beat-type>4</beat-type></time></attributes>`;}
-    if(i===0)x+=`<attributes><divisions>6</divisions><key><fifths>${fifths}</fifths></key><time><beats>${curB}</beats><beat-type>4</beat-type></time><staves>2</staves><clef number="1"><sign>G</sign></clef><clef number="2"><sign>F</sign></clef></attributes>`;
-    x+=dx+r+`<backup><duration>${tot}</duration></backup>`+l+'</measure>';
-  });
-  return x.replace(/&(?!(amp|lt|gt|quot|apos);)/g,'&amp;')+'</part></score-partwise>';
-}
-let ANNK=null;
-const shiftOct=(s,o)=>s.replace(/([A-G][#b]?)(\d)/g,(m,p,n)=>p+(+n+o)),up8=s=>shiftOct(s,1),dn8=s=>shiftOct(s,-1);
-const DEMOS={
-  // p.23 pieces end with repeat dots; the app has no repeat support, so the repeat is written out (played twice)
-  lightly:()=>{const a=[
-    {rh:'G4:q E4:q E4:h',lh:'r:w'},{rh:'F4:q D4:q D4:h',lh:'r:w'},
-    {rh:'C4:q D4:q E4:q F4:q',lh:'r:w'},{rh:'G4:q G4:q G4:h',lh:'r:w'},
-    {rh:'r:w',lh:'G3:q E3:q E3:h'},{rh:'r:w',lh:'F3:q D3:q D3:h'},
-    {rh:'r:w',lh:'C3:q E3:q G3:q G3:q'},{rh:'r:w',lh:'C3:w'}];return buildXML('Lightly Row',0,[...a,...a]);},
-  rhody:()=>{const a=[
-    {rh:'E4:h E4:q D4:q',lh:'r:w'},{rh:'C4:h C4:h',lh:'r:w'},
-    {rh:'D4:h D4:q F4:q',lh:'r:w'},{rh:'E4:q D4:q C4:h',lh:'r:w'},
-    {rh:'r:w',lh:'G3:h G3:q F3:q'},{rh:'r:w',lh:'E3:h E3:q E3:q'},
-    {rh:'r:w',lh:'D3:q C3:q D3:q E3:q'},{rh:'r:w',lh:'C3:w'}];return buildXML('Aunt Rhody',0,[...a,...a]);},
-  jingle:()=>buildXML('Jingle Bells',0,[
-    {rh:'E4:q E4:q E4:h',lh:'C3+G3:w'},{rh:'E4:q E4:q E4:h',lh:'C3+G3:w'},
-    {rh:'E4:q G4:q C4:q D4:q',lh:'C3+G3:w'},{rh:'E4:w',lh:'C3+G3:w'},
-    {rh:'F4:q F4:q F4:q F4:q',lh:'D3+G3:w'},{rh:'F4:q E4:q E4:q E4:q',lh:'C3+G3:w'},
-    {rh:'E4:q D4:q D4:q E4:q',lh:'D3:w'},{rh:'D4:h G4:h',lh:'G3:w'},
-    {rh:'E4:q E4:q E4:h',lh:'C3+G3:w'},{rh:'E4:q E4:q E4:h',lh:'C3+G3:w'},
-    {rh:'E4:q G4:q C4:q D4:q',lh:'C3+G3:w'},{rh:'E4:w',lh:'C3+G3:w'},
-    {rh:'F4:q F4:q F4:q F4:q',lh:'D3+G3:w'},{rh:'F4:q E4:q E4:q E4:q',lh:'C3+G3:w'},
-    {rh:'G4:q G4:q F4:q D4:q',lh:'D3+G3:h G3:h'},{rh:'C4:w',lh:'C3+G3:w'}]),
-  harm45:()=>buildXML('Harmonic 4ths & 5ths',0,[
-    {rh:'C4+F4:h C4+G4:h',lh:'r:w'},{rh:'r:w',lh:'C3+F3:h C3+G3:h'},
-    {rh:'D4+G4:h C4+G4:h',lh:'r:w'},{rh:'r:w',lh:'C3+F3:h C3+G3:h'}]),
-  dueling:()=>buildXML('Dueling Harmonics',0,[
-    {rh:'C4+E4:q C4+F4:q C4+E4:h',lh:'r:w'},{rh:'r:w',lh:'C3+E3:q C3+F3:q C3+E3:h'},
-    {rh:'C4+F4:q C4+G4:q C4+F4:q C4+E4:q',lh:'r:w'},{rh:'r:w',lh:'C3+F3:q C3+G3:q C3+F3:q C3+E3:q'},
-    {rh:'E4+G4:q F4+G4:q E4+G4:h',lh:'r:w'},{rh:'r:w',lh:'E3+G3:q F3+G3:q E3+G3:h'},
-    {rh:'D4+G4:q C4+G4:q D4+G4:q C4+F4:q',lh:'r:w'},{rh:'r:w',lh:'D3+G3:q C3+G3:q D3+G3:q C3+G3:q'}]),
-  merrily:()=>{const C='C3+E3+G3',G7='B2+F3+G3';return buildXML('Merrily We Roll Along',0,[
-    {rh:'E4:q D4:q C4:q D4:q',lh:`${C}:w~`},{rh:'E4:q E4:q E4:h',lh:`_${C}:w`},
-    {rh:'D4:q D4:q D4:h',lh:`${G7}:w`},{rh:'E4:q G4:q G4:h',lh:`${C}:w`},
-    {rh:'E4:q D4:q C4:q D4:q',lh:`${C}:w~`},{rh:'E4:q E4:q E4:h',lh:`_${C}:w`},
-    {rh:'D4:q D4:q E4:q D4:q',lh:`${G7}:w`},{rh:'C4:w',lh:`${C}:w`}]);},
-  largo:()=>{const C='C3+E3+G3',G7='B2+F3+G3';return buildXML('Largo (Going Home)',0,[
-    {rh:'E4:q G4:q G4:h',lh:`${C}:w~`},{rh:'E4:q D4:q C4:h',lh:`_${C}:w`},
-    {rh:'D4:q E4:q G4:q E4:q',lh:`${G7}:w~`},{rh:'D4:w',lh:`_${G7}:w`},
-    {rh:'E4:q G4:q G4:h',lh:`${C}:w~`},{rh:'E4:q D4:q C4:h',lh:`_${C}:w`},
-    {rh:'D4:q E4:q D4:q C4:q',lh:`${G7}:w`},{rh:'C4:w',lh:`${C}:w`}]);},
-  rockets:()=>{const C='C3+E3+G3',G7='B2+F3+G3';return buildXML('Rockets',0,[
-    {rh:'r:h.',lh:'C3:q E3:q G3:q'},{rh:'C4:q E4:q G4:q',lh:'r:h.'},
-    {rh:'F4:q E4:q D4:q',lh:`${G7}:h.`},{rh:'C4:h r:q',lh:`${C}:h r:q`},
-    {rh:'r:h.',lh:'C3:q E3:q G3:q'},{rh:'C4:q E4:q G4:q',lh:'r:h.'},
-    {rh:'F4:q E4:q D4:q',lh:`${G7}:h.`},{rh:'C4:h.',lh:`${C}:h.`}],3);},
-  maryann:()=>{const G7='B3+F4+G4',C='C4+E4+G4';return buildXML('Mary Ann',0,[
-    {rh:'r:w',lh:'E3:h G3:h'},{rh:'r:w',lh:'C3:h E3:h'},
-    {rh:'r:w',lh:'E3:q D3:q F3:h~'},{rh:`${G7}:q ${G7}:q ${G7}:h`,lh:'_F3:w'},
-    {rh:'r:w',lh:'D3:h F3:q F3:q'},{rh:'r:w',lh:'B2:h D3:h'},
-    {rh:'r:w',lh:'D3:q C3:q E3:h~'},{rh:`${C}:q ${C}:q ${C}:h`,lh:'_E3:w'},
-    {rh:'r:w',lh:'E3:q E3:q G3:q G3:q'},{rh:'r:w',lh:'C3:h E3:q E3:q'},
-    {rh:'r:w',lh:'E3:q D3:q F3:h~'},{rh:`${G7}:q ${G7}:q ${G7}:h`,lh:'_F3:w'},
-    {rh:'r:w',lh:'D3:h F3:q F3:q'},{rh:'r:w',lh:'B2:h D3:h'},
-    {rh:'r:w',lh:'D3:q C3:q C3:h~'},{rh:`${C}:q ${C}:q ${C}:h`,lh:'_C3:w'}]);},
-  // p.45 warm-up: LH block chords. F chord keeps the pinky on C (C3+F3+A3)
-  warmupcgf:()=>{const C='C3+E3+G3',G7='B2+F3+G3',F='C3+F3+A3';return buildXML('Warm-Up: C, G7 & F',0,[
-    {rh:'r:w',lh:`${C}:q ${C}:q ${C}:q ${C}:q`},{rh:'r:w',lh:`${G7}:q ${G7}:q ${G7}:q ${G7}:q`},
-    {rh:'r:w',lh:`${C}:q ${C}:q ${C}:q ${C}:q`},{rh:'r:w',lh:`${F}:q ${F}:q ${F}:q ${F}:q`},
-    {rh:'r:w',lh:`${C}:w`}]);},
-  // p.45 Saints: starts with a 3-count pickup (shown here with a rest on beat 1). The repeat is written out,
-  // so the last measure + the pickup join into one full measure in the middle.
-  saints:()=>{const C='C3+E3+G3',G7='B2+F3+G3',F='C3+F3+A3';
-    const body=[
-      {rh:'G4:w~',lh:`r:q ${C}:q ${C}:q ${C}:q`},{rh:'_G4:q C4:q E4:q F4:q',lh:`${C}:q r:q r:h`},
-      {rh:'G4:w~',lh:`r:q ${C}:q ${C}:q ${C}:q`},{rh:'_G4:q C4:q E4:q F4:q',lh:`${C}:q r:q r:h`},
-      {rh:'G4:h E4:h',lh:`r:q ${C}:q r:q ${C}:q`},{rh:'C4:h E4:h',lh:`r:q ${C}:q r:q ${C}:q`},
-      {rh:'D4:w~',lh:`r:q ${G7}:q ${G7}:q ${G7}:q`},{rh:'_D4:q r:q E4:q D4:q',lh:`${G7}:q r:q r:h`},
-      {rh:'C4:h C4:h',lh:`r:q ${C}:q r:q ${C}:q`},{rh:'E4:h G4:h',lh:`r:q ${C}:q r:q ${C}:q`},
-      {rh:'G4:q F4:h.~',lh:`r:h ${F}:q ${F}:q`},{rh:'_F4:h E4:q F4:q',lh:`${F}:h r:h`},
-      {rh:'G4:h E4:h',lh:`r:q ${C}:q r:q ${C}:q`},{rh:'D4:h D4:h',lh:`r:q ${G7}:q r:q ${G7}:q`},
-      {rh:'C4:w~',lh:`r:q ${C}:q ${C}:q ${C}:q`}];
-    return buildXML('When the Saints Go Marching In',0,[
-      {rh:'r:q C4:q E4:q F4:q',lh:'r:w'},...body,
-      {rh:'_C4:q C4:q E4:q F4:q',lh:`${C}:q r:q r:h`},...body,
-      {rh:'_C4:q r:q r:h',lh:`${C}:q r:q r:h`}]);},
-// p13
-ode13:()=>buildXML('Ode to Joy (RH)',0,[
-  {rh:'E4:q E4:q F4:q G4:q',lh:'r:w'},{rh:'G4:q F4:q E4:q D4:q',lh:'r:w'},
-  {rh:'C4:q C4:q D4:q E4:q',lh:'r:w'},{rh:'E4:q D4:q D4:h',lh:'r:w'},
-  {rh:'E4:q E4:q F4:q G4:q',lh:'r:w'},{rh:'G4:q F4:q E4:q D4:q',lh:'r:w'},
-  {rh:'C4:q C4:q D4:q E4:q',lh:'r:w'},{rh:'D4:q C4:q C4:h',lh:'r:w'}]),
-// p17
-aura:()=>{const a=[{rh:'r:w',lh:'C3:q F3:q E3:q F3:q'},{rh:'r:w',lh:'G3:q D3:q G3:h'},
-  {rh:'r:w',lh:'F3:q E3:q D3:q E3:q'},{rh:'r:w',lh:'F3:w'}];return buildXML('Aura Lee',0,[...a,...a]);},
-// p21 (repeat written out)
-hatdance:()=>{const a=[{rh:'r:w',lh:'G3:h E3:q r:q'},{rh:'r:w',lh:'G3:h E3:q r:q'},
-  {rh:'r:w',lh:'D3:q E3:q F3:q D3:q'},{rh:'r:w',lh:'E3:h C3:q r:q'},
-  {rh:'G4:h E4:q r:q',lh:'r:w'},{rh:'G4:h E4:q r:q',lh:'r:w'},
-  {rh:'D4:q E4:q F4:q D4:q',lh:'r:w'},{rh:'C4:w',lh:'r:w'}];return buildXML('Mexican Hat Dance',0,[...a,...a]);},
-// p24
-claire:()=>{const a=[{rh:'C4:q C4:q C4:q D4:q',lh:'r:w'},{rh:'E4:h D4:h',lh:'r:w'},
-  {rh:'C4:q E4:q D4:q D4:q',lh:'r:w'},{rh:'C4:w',lh:'r:w'}];return buildXML('Au Claire de la Lune',0,[...a,...a]);},
-tisket:()=>buildXML('Tisket, a Tasket',0,[
-  {rh:'r:w',lh:'G3:h E3:q F3:q'},{rh:'r:w',lh:'G3:h E3:q F3:q'},
-  {rh:'r:w',lh:'G3:q G3:q E3:q F3:q'},{rh:'r:w',lh:'G3:h E3:h'},
-  {rh:'r:w',lh:'F3:q F3:q F3:q D3:q'},{rh:'r:w',lh:'F3:q F3:q F3:q D3:q'},
-  {rh:'r:w',lh:'G3:q F3:q E3:q D3:q'},{rh:'r:w',lh:'C3:w'}]),
-// p28
-wenceslas:()=>buildXML('Good King Wenceslas',0,[
-  {rh:'F4:q F4:q F4:q G4:q',lh:'r:w'},{rh:'F4:q F4:q C4:h',lh:'r:w'},
-  {rh:'D4:q C4:q D4:q E4:q',lh:'r:w'},{rh:'F4:h F4:h',lh:'r:w'},
-  {rh:'r:w',lh:'F3:q F3:q F3:q G3:q'},{rh:'r:w',lh:'F3:q F3:q C3:h'},
-  {rh:'r:w',lh:'D3:q C3:q D3:q E3:q'},{rh:'r:w',lh:'F3:h F3:h'}]),
-// p33
-brotherjohn:()=>{const C='C3+E3+G3';return buildXML('Brother John',0,[
-  {rh:'C4:q D4:q E4:q C4:q',lh:`${C}:w`},{rh:'C4:q D4:q E4:q C4:q',lh:`${C}:w`},
-  {rh:'E4:q F4:q G4:h',lh:`${C}:w`},{rh:'E4:q F4:q G4:h',lh:`${C}:w`},
-  {rh:'G4:q F4:q E4:q C4:q',lh:`${C}:w`},{rh:'G4:q F4:q E4:q C4:q',lh:`${C}:w`},
-  {rh:'C4:q r:q C4:h',lh:'r:q G3:q r:h'},{rh:'C4:q r:q C4:h',lh:'r:q G3:q r:h'}]);},
-// p48 LH only; pickup + repeat written out
-burden:()=>{const C='C3+E3+G3',F='C3+F3+A3',G7='B2+F3+G3';
-  const body=[{rh:'r:w',lh:`${C}:q ${C}:q ${F}:q ${F}:q`},{rh:'r:w',lh:`${C}:q C3:q E3:q F3:q`},
-    {rh:'r:w',lh:`${C}:q ${C}:q ${F}:q ${F}:q`},{rh:'r:w',lh:`${C}:q E3:q F3:q E3:q`},
-    {rh:'r:w',lh:`${G7}:w~`},{rh:'r:w',lh:`_${G7}:q F3:q E3:q D3:q`},{rh:'r:w',lh:`C3:q ${C}:q ${F}:q ${F}:q`}];
-  return buildXML("I'm Gonna Lay My Burden Down",0,[{rh:'r:w',lh:'r:q C3:q E3:q F3:q'},...body,
-    {rh:'r:w',lh:`${C}:q C3:q E3:q F3:q`},...body,{rh:'r:w',lh:`${C}:q r:q r:h`}]);},
-// p51 G position; repeat written out
-lovesomebody:()=>{const a=[{rh:'G4:q B4:q D5:q D5:q',lh:'r:w'},{rh:'A4:q B4:q C5:h',lh:'C4+D4:q B3+D4:q A3+D4:h'},
-  {rh:'G4:q B4:q D5:q D5:q',lh:'r:w'},{rh:'C5:q B4:q A4:h',lh:'A3+D4:q B3+D4:q C4+D4:h'},
-  {rh:'G4:q B4:q D5:q D5:q',lh:'r:w'},{rh:'A4:q B4:q C5:h',lh:'C4+D4:q B3+D4:q A3+D4:h'},
-  {rh:'B4:q B4:q A4:q A4:q',lh:'r:w'},{rh:'G4:q G4:q G4:h',lh:'B3+D4:q B3+D4:q B3+D4:h'}];return buildXML('Love Somebody!',0,[...a,...a]);},
-// p54 — sharps (C#, A#) in G position
-moneycant:()=>{const G='G3+D4',G2='B3+D4',D7='C4+D4';
-  const A=[{rh:'D5:q D5:q C#5:q D5:q',lh:'r:w'},{rh:'B4:q B4:q B4:h',lh:`${G}:q ${G}:q ${G}:h`},
-    {rh:'B4:q B4:q A#4:q B4:q',lh:'r:w'},{rh:'G4:q G4:q G4:h',lh:`${G2}:q ${G2}:q ${G2}:h`}];
-  const B=(end)=>[{rh:'G4:q B4:q A4:q G4:q',lh:'r:w'},{rh:'A4:q A4:q A4:h',lh:`${D7}:q ${D7}:q ${D7}:h`},
-    {rh:'A4:q C5:q B4:q A4:q',lh:'r:w'},{rh:end,lh:`${G2}:q ${G2}:q ${G2}:h`}];
-  return buildXML("Money Can't Buy Ev'rything!",0,[...A,...B('D5:q B4:q G4:h'),...A,...B('G4:q B4:q G4:h')]);},
-// p59 3/4; first line repeats
-cuckoo:()=>{const G='G3+B3+D4',D7='F#3+C4+D4';const a=[{rh:'D5:h B4:q',lh:`${G}:h.`},{rh:'D5:h B4:q',lh:`${G}:h.`},
-  {rh:'A4:q G4:q A4:q',lh:`${D7}:h.`},{rh:'G4:h.',lh:`${G}:h.`}];
-  return buildXML('The Cuckoo',0,[...a,...a,
-  {rh:'A4:q A4:q B4:q',lh:`${D7}:h.~`},{rh:'C5:h A4:q',lh:`_${D7}:h.`},
-  {rh:'B4:q B4:q C5:q',lh:`${G}:h.~`},{rh:'D5:h B4:q',lh:`_${G}:h.`},
-  {rh:'D5:h B4:q',lh:`${G}:h.`},{rh:'D5:h B4:q',lh:`${G}:h.`},
-  {rh:'A4:q G4:q A4:q',lh:`${D7}:h.`},{rh:'G4:h.',lh:`${G}:h.`}],3);},
-// p62
-lizajane:()=>{const G='G3+B3+D4',D7='F#3+C4+D4';const l=[{rh:'r:w',lh:'B3:q G3:q A3:q G3:q'},{rh:'r:w',lh:'B3:q D4:q D4:h'},
-  {rh:'B4:q B4:h A4:q',lh:`${G}:q ${G}:h ${D7}:q`},{rh:'G4:w',lh:`${G}:w`}];return buildXML('Liza Jane',0,[...l,...l,...l,...l]);},
-// p65 3/4, broken chords
-browneyes:()=>{const G='G3+B3+D4',D7='F#3+C4+D4',CE='C4+E4',CD='C4+D4',BD='B3+D4';return buildXML('Beautiful Brown Eyes',0,[
-  {rh:'B4:q B4:q B4:q',lh:`${G}:h.~`},{rh:'G4:q A4:q B4:q',lh:`_${G}:h.`},
-  {rh:'C5:q C5:h~',lh:`G3:q ${CE}:q ${CE}:q`},{rh:'_C5:h.',lh:`G3:q ${CE}:q ${CE}:q`},
-  {rh:'B4:q B4:q B4:q',lh:`${G}:h.~`},{rh:'G4:q A4:q B4:q',lh:`_${G}:h.`},
-  {rh:'A4:h.',lh:`F#3:q ${CD}:q ${CD}:q`},{rh:'D5:h.',lh:`F#3:q ${CD}:q ${CD}:q`},
-  {rh:'B4:q B4:q B4:q',lh:`${G}:h.~`},{rh:'G4:q A4:q B4:q',lh:`_${G}:h.`},
-  {rh:'C5:q C5:h~',lh:`G3:q ${CE}:q ${CE}:q`},{rh:'_C5:h.',lh:`G3:q ${CE}:q ${CE}:q`},
-  {rh:'D5:q A4:q B4:q',lh:`${D7}:h.~`},{rh:'C5:q B4:q A4:q',lh:`_${D7}:h.`},
-  {rh:'G4:h.~',lh:`G3:q ${BD}:q ${BD}:q`},{rh:'_G4:h.',lh:'G3:h.'}],3);},
-// p74 Middle C position, 3/4, 1-beat pickup
-goodmorning:()=>buildXML('Good Morning to You!',0,[
-  {rh:'r:h.',lh:'r:h G3:q'},{rh:'r:h.',lh:'A3:q G3:q C4:q'},
-  {rh:'r:q F4+G4:q r:q',lh:'B3:h G3:q'},{rh:'r:q r:q D4:q',lh:'A3:q G3:q r:q'},
-  {rh:'r:q E4+G4:q r:q',lh:'C4:h G3:q'},{rh:'G4:q E4:q C4:q',lh:'r:h.'},
-  {rh:'r:q r:q F4:q',lh:'B3:q A3:q A3:q'},{rh:'E4:q C4:q D4:q',lh:'G3:h B3:q'},
-  {rh:'r:q E4+G4:q r:q',lh:'C4:h r:q'}],3),
-// p75
-birthday:()=>buildXML('Happy Birthday to You!',0,[
-  {rh:'r:h.',lh:'r:h G3:e G3:e'},{rh:'r:h.',lh:'A3:q G3:q C4:q'},
-  {rh:'r:q F4+G4:q r:q',lh:'B3:h G3:e G3:e'},{rh:'r:q r:q D4:q',lh:'A3:q G3:q r:q'},
-  {rh:'r:q E4+G4:q r:q',lh:'C4:h G3:e G3:e'},{rh:'G4:q E4:q C4:q',lh:'r:h.'},
-  {rh:'r:q r:q F4:e F4:e',lh:'B3:q A3:q A3:q'},{rh:'E4:q C4:q D4:q',lh:'G3:h B3:q'},
-  {rh:'r:q E4+G4:q r:q',lh:'C4:h r:q'}],3),
-// p76 RH only
-shoofly:()=>buildXML('Shoo, Fly, Shoo!',0,[
-  {rh:'E4:q E4:q C4:q C4:q',lh:'r:w'},{rh:'E4:q E4:q G4:h',lh:'r:w'},
-  {rh:'D4:q D4:q B3:q B3:q',lh:'r:w'},{rh:'D4:q D4:q F4:h',lh:'r:w'},
-  {rh:'E4:q E4:q C4:q C4:q',lh:'r:w'},{rh:'E4:q E4:q G4:h',lh:'r:w'},
-  {rh:'D4:q F4:q E4:q D4:q',lh:'r:w'},{rh:'C4:h C4:h',lh:'r:w'}]),
-skiplou:()=>buildXML('Skip to My Lou!',0,[
-  {rh:'E4:q E4:q C4:q C4:q',lh:'r:w'},{rh:'E4:q E4:e E4:e G4:h',lh:'r:w'},
-  {rh:'D4:q D4:q B3:q B3:q',lh:'r:w'},{rh:'D4:q D4:e D4:e F4:h',lh:'r:w'},
-  {rh:'E4:q E4:q C4:q C4:q',lh:'r:w'},{rh:'E4:q E4:e E4:e G4:h',lh:'r:w'},
-  {rh:'D4:q E4:e F4:e E4:q D4:q',lh:'r:w'},{rh:'C4:h C4:h',lh:'r:w'}]),
-// p77 D.C. al Fine written out
-needprayer:()=>{const C='C3+E3+G3',G7='B2+F3+G3',F='C3+F3+A3';
-  const A=[{rh:'E4:h. E4:q',lh:`r:q ${C}:q ${C}:q r:q`},{rh:'E4:q D4:q C4:h',lh:`${C}:q ${G7}:q ${C}:h`},
-    {rh:'C4:e C4:e C4:e C4:e D4:q D4:q',lh:`${C}:h ${G7}:h`},{rh:'E4:h. E4:q',lh:`${C}:h. r:q`},
-    {rh:'E4:h. E4:q',lh:`r:q ${C}:q ${C}:q r:q`},{rh:'E4:q D4:q C4:h',lh:`${C}:q ${G7}:q ${C}:h`},
-    {rh:'C4:e C4:e C4:e C4:e E4:q D4:q',lh:`${C}:h ${G7}:h`}];
-  const B1=[{rh:'E4:e D#4:e E4:e D4:e E4:e D4:e E4:e D4:e',lh:`${C}:q r:q ${C}:q r:q`},{rh:'E4:q D4:q C4:h',lh:`${C}:q ${G7}:q ${C}:h`},
-    {rh:'C4:e C4:e C4:e C4:e D4:q D4:q',lh:`${C}:h ${G7}:h`}];
-  const B2=[{rh:'E4:e D#4:e E4:e D4:e E4:e D4:e E4:e D4:e',lh:`${C}:q r:q ${C}:q r:q`},{rh:'E4:q D4:q C4:h',lh:`${C}:q ${G7}:q ${C}:h`},
-    {rh:'C4:e C4:e C4:e C4:e E4:q D4:q',lh:`${C}:h ${G7}:h`}];
-  return buildXML('Standing in the Need of Prayer',0,[{rh:'r:h. E4:q',lh:'r:w'},...A,
-    {rh:'C4:h. E4:e D#4:e',lh:`${C}:q ${F}:q ${C}:q r:q`},...B1,{rh:'E4:h. E4:e D#4:e',lh:`${C}:h. r:q`},...B2,
-    {rh:'C4:h. E4:q',lh:`${C}:q ${F}:q ${C}:q r:q`},...A,{rh:'C4:h. r:q',lh:`${C}:q ${F}:q ${C}:q r:q`}]);},
-// p82
-alouette:()=>{const C='C3+E3+G3',G7='B2+F3+G3';return buildXML('Alouette',0,[
-  {rh:'C4:q. D4:e E4:q E4:q',lh:`${C}:w`},{rh:'D4:e C4:e D4:e E4:e C4:q r:q',lh:`${G7}:h ${C}:q G3:q`},
-  {rh:'C4:q. D4:e E4:q E4:q',lh:`${C}:w`},{rh:'D4:e C4:e D4:e E4:e C4:h',lh:`${G7}:h ${C}:h`},
-  {rh:'r:w',lh:'C3:e D3:e E3:e F3:e G3:e G3:e G3:q'},{rh:'G4:e F4:e E4:e D4:e C4:e C4:e C4:q',lh:'r:w'},
-  {rh:'G4:e G4:e G4:q r:h',lh:'r:h G3:e G3:e G3:q'},{rh:'G4:q F4:q E4:q D4:q',lh:'G3:q F3:q E3:q D3:q'},
-  {rh:'C4:q. D4:e E4:q E4:q',lh:`${C}:w`},{rh:'D4:e C4:e D4:e E4:e C4:q r:q',lh:`${G7}:h ${C}:q G3:q`},
-  {rh:'C4:q. D4:e E4:q G4:q',lh:`${C}:w`},{rh:'D4:e C4:e D4:e E4:e C4:h',lh:`${G7}:h ${C}:h`}]);},
-// p84 3/4; first 8 bars repeat
-lavender:()=>{const C='C3+E3+G3',F='C3+F3+A3';const a=[
-  {rh:'C4:q G4:q G4:q',lh:`${C}:q r:q r:q`},{rh:'C4+G4:q F4:e E4:e D4:e C4:e',lh:`${C}:q r:q r:q`},
-  {rh:'C4:q A4:q A4:q',lh:`${F}:q r:q r:q`},{rh:'C4+A4:h.',lh:'C3:q F3+A3:q F3+A3:q'},
-  {rh:'C4:q G4:q G4:q',lh:`${C}:q r:q r:q`},{rh:'C4+G4:q F4:e E4:e D4:e C4:e',lh:`${C}:q r:q r:q`},
-  {rh:'F4:q E4:q D4:q',lh:'C3+A3:q C3+G3:q C3+F3:q'},{rh:'C4:h.',lh:'C3+E3:q G3:e F3:e E3:e D3:e'}];
-  return buildXML("Lavender's Blue",0,[...a,...a,
-  {rh:'r:q G4:e F4:e E4:e D4:e',lh:'C3:q r:q r:q'},{rh:'C4:q r:q r:q',lh:'r:q G3:e F3:e E3:e D3:e'},
-  {rh:'r:q C4+E4:q C4+E4:q',lh:'C3:q C3+G3:q C3+G3:q'},{rh:'C4+E4:h.',lh:'C3+G3:h.'}],3);},
-// p85 changing 2/4 & 4/4; 2nd time both hands 8va
-kumbaya:()=>{const a=[
-  {b:2,rh:'C4:q E4:q',lh:'r:h'},{b:4,rh:'C4+G4:q. C4+G4:e C4+G4:h',lh:'C3+E3:q. C3+E3:e C3+E3:h'},
-  {b:2,rh:'C4+A4:q C4+A4:q',lh:'C3+F3:q C3+F3:q'},{b:4,rh:'C4+G4:w',lh:'C3+E3:w'},
-  {b:2,rh:'C4:q E4:q',lh:'r:h'},{b:4,rh:'C4+G4:q. C4+G4:e C4+G4:h',lh:'C3+E3:q. C3+E3:e C3+E3:h'},
-  {b:2,rh:'F4:q E4:q',lh:'r:h'},{b:4,rh:'D4:w',lh:'F3+G3:w'},
-  {b:2,rh:'C4:q E4:q',lh:'r:h'},{b:4,rh:'C4+G4:q. C4+G4:e C4+G4:h',lh:'C3+E3:q. C3+E3:e C3+E3:h'},
-  {b:2,rh:'C4+A4:q C4+A4:q',lh:'C3+F3:q C3+F3:q'},{b:4,rh:'C4+G4:w',lh:'C3+E3:w'},
-  {b:2,rh:'F4:h',lh:'C3+A3:h'},{b:4,rh:'E4:q C4:h.',lh:'C3+G3:w'},
-  {b:2,rh:'D4:q D4:q',lh:'F3+G3:q F3+G3:q'},{b:4,rh:'C4:w',lh:'E3+G3:w'}];
-  return buildXML('Kum-ba-yah!',0,[...a,...a.map(m=>({b:m.b,rh:up8(m.rh),lh:up8(m.lh)}))],2);},
-// p88; 2nd time RH 8va
-londonbridge:()=>{const C='C3+E3+G3',G7='B2+F3+G3';const a=[
-  {rh:'G4:q. A4:e G4:q F4:q',lh:`${C}:w~`},{rh:'E4:q F4:q G4:h',lh:`_${C}:w`},
-  {rh:'D4:q E4:q F4:h',lh:`${G7}:w`},{rh:'E4:q F4:q G4:h',lh:`${C}:w`},
-  {rh:'G4:q. A4:e G4:q F4:q',lh:`${C}:w~`},{rh:'E4:q F4:q G4:h',lh:`_${C}:w`},
-  {rh:'D4:h G4:h',lh:`${G7}:w`},{rh:'E4:q C4:h.',lh:`${C}:w`}];
-  return buildXML('London Bridge',0,[...a,...a.map(m=>({rh:up8(m.rh),lh:m.lh}))]);},
-// p88; 2-beat pickup, repeat written out
-michael:()=>{const body=[
-  {rh:'G4:q. E4:e G4:q A4:q',lh:'r:w'},{rh:'G4:h E4:q G4:q',lh:'r:w'},
-  {rh:'A4:w',lh:'C3+F3:w'},{rh:'G4:h r:h',lh:'C3+E3:h E3:q G3:q'},
-  {rh:'r:w',lh:'G3:q. E3:e F3:q E3:q'},{rh:'r:w',lh:'D3:h C3:q D3:q'},
-  {rh:'G4:h F4:h',lh:'E3:h D3:h'}];
-  return buildXML('Michael, Row the Boat Ashore',0,[{rh:'r:h C4:q E4:q',lh:'r:w'},...body,
-    {rh:'E4:h C4:q E4:q',lh:'C3:h r:h'},...body,{rh:'E4:h r:h',lh:'C3:h r:h'}]);},
-// p89 3/4, 1-beat pickup
-blowman:()=>{const c='C3:q E3+G3:q E3+G3:q',g='B2:q F3+G3:q F3+G3:q';return buildXML('Blow the Man Down!',0,[
-  {rh:'r:h G4:q',lh:'r:h.'},{rh:'G4:q. A4:e G4:q',lh:c},{rh:'E4:q C4:q E4:q',lh:c},{rh:'G4:q. A4:e G4:q',lh:c},
-  {rh:'E4:h C4:e E4:e',lh:'C3:q E3+G3:q r:q'},{rh:'G4:h.',lh:c},{rh:'A4:h.',lh:c},
-  {rh:'F4:q. E4:e F4:q',lh:g},{rh:'D4:h D4:q',lh:g},{rh:'D4:q D4:q D4:q',lh:g},{rh:'F4:q E4:q D4:q',lh:g},
-  {rh:'F4:q E4:q D4:q',lh:g},{rh:'A4:h.',lh:'B2+F3+G3:h.'},{rh:'G4:q G4:q G4:q',lh:g},{rh:'G4:h F4:q',lh:g},
-  {rh:'E4:q. D4:e E4:q',lh:g},{rh:'C4:h.',lh:'C3+E3+G3:h.'}],3);},
-// p95 Brahms, 3/4, pickup of two eighths
-lullaby:()=>{const c='C3:q E3+G3:q r:q',cc='C3:q E3+G3:q E3+G3:q',f='C3:q F3+A3:q r:q',g='B2:q F3+G3:q r:q',gg='B2:q F3+G3:q F3+G3:q';
-  return buildXML('Lullaby (Brahms)',0,[
-  {rh:'r:h E4:e E4:e',lh:'r:h.'},{rh:'G4:q. E4:e E4:q',lh:c},{rh:'G4:h E4:e G4:e',lh:c},
-  {rh:'C5:q B4:q. A4:e',lh:cc},{rh:'A4:q G4:q D4:e E4:e',lh:'D3:q F3+G3:q r:q'},
-  {rh:'F4:q D4:q D4:e E4:e',lh:g},{rh:'F4:h D4:e F4:e',lh:g},
-  {rh:'B4:e A4:e G4:q B4:q',lh:'D3:q F3+G3:q F3+G3:q'},{rh:'C5:h C4:e C4:e',lh:c},
-  {rh:'C5:h A4:e F4:e',lh:f},{rh:'G4:h E4:e C4:e',lh:c},{rh:'F4:q G4:q A4:q',lh:gg},
-  {rh:'E4:q G4:q C4:e C4:e',lh:c},{rh:'C5:h A4:e F4:e',lh:f},{rh:'G4:h E4:e C4:e',lh:c},
-  {rh:'F4:q E4:q D4:q',lh:gg},{rh:'C4:h r:q',lh:'C3+E3+G3:h r:q'}],3);},
-// p103 Handel
-joyworld:()=>{const C='C3+E3+G3',G7='B2+F3+G3';return buildXML('Joy to the World',0,[
-  {rh:'r:w',lh:'C4:h B3:q. A3:e'},{rh:'r:w',lh:'G3:h. F3:q'},{rh:'r:w',lh:'E3:h D3:h'},
-  {rh:'r:h r:q G4:q',lh:'C3:h. r:q'},{rh:'A4:h. A4:q',lh:'F3:h. F3:q'},{rh:'B4:h. B4:q',lh:'F3+G3:h. F3+G3:q'},
-  {rh:'C5:h. C5:q',lh:'E3+G3:h. r:q'},{rh:'C5:q B4:q A4:q G4:q',lh:'r:w'},
-  {rh:'G4:q. F4:e E4:q r:q',lh:'r:h r:q C4:q'},{rh:'r:w',lh:'C4:q B3:q A3:q G3:q'},
-  {rh:'r:h r:q E4:q',lh:'G3:q. F3:e E3:q r:q'},{rh:'E4:q E4:q E4:q E4:e F4:e',lh:`${C}:h. r:q`},
-  {rh:'G4:h. F4:e E4:e',lh:`${C}:q ${C}:q ${C}:q r:q`},{rh:'D4:q D4:q D4:q D4:e E4:e',lh:`${G7}:h. r:q`},
-  {rh:'F4:h. E4:e D4:e',lh:`${G7}:q ${G7}:q ${G7}:q r:q`},{rh:'C4:q C5:h A4:q',lh:`${C}:h. r:q`},
-  {rh:'G4:q. F4:e E4:q F4:q',lh:`${C}:h. F3:q`},{rh:'E4:h D4:h',lh:`G3:h ${G7}:h`},{rh:'C4:w',lh:`${C}:w`}]);},
-// p105 3/4, LH root-position triads
-cockles:()=>{const C='C3+E3+G3',G='G3+B3+D4';return buildXML('Cockles and Mussels',0,[
-  {rh:'r:h r:q',lh:'r:h G3:q'},
-  {rh:'C4:q. C4:e C4:q',lh:`${C}:h.~`},{rh:'C4:q E4:q C4:q',lh:`_${C}:h r:q`},
-  {rh:'D4:q. D4:e D4:q',lh:`${G}:h.~`},{rh:'D4:q F4:q D4:q',lh:`_${G}:h r:q`},
-  {rh:'E4:q. F4:e G4:q',lh:`${C}:h.~`},{rh:'G4:q F4:q E4:q',lh:`_${C}:h.`},
-  {rh:'E4:q D4:q D4:q',lh:`${G}:h.`},{rh:'D4:h r:q',lh:'G3+B3:h G3:q'},
-  {rh:'C4:q. C4:e C4:q',lh:`${C}:h.~`},{rh:'C4:q E4:q C4:q',lh:`_${C}:h r:q`},
-  {rh:'D4:q. D4:e D4:q',lh:`${G}:h.~`},{rh:'D4:q F4:q E4:e D4:e',lh:`_${G}:h r:q`},
-  {rh:'G4:q E4:q C4:q',lh:`${C}:h.~`},{rh:'G4:q E4:q C4:q',lh:`_${C}:h.`},
-  {rh:'D4:q. C4:e D4:q',lh:'G3+B3:h B3+D4:q'},{rh:'C4:h r:q',lh:`r:q ${C}:q r:q`}],3);},
-// pp110-111 3/4, broken-chord LH
-oldsmoky:()=>{const I='C3:q E3:q G3:q',IV='C3:q F3:q A3:q',V='B2:q F3:q G3:q',R='r:h.';return buildXML('On Top of Old Smoky',0,[
-  {rh:'r:h C4:q',lh:R},{rh:'C4:q E4:q G4:q',lh:R},{rh:'C5:h.',lh:IV},{rh:'A4:h.~',lh:IV},{rh:'_A4:h F4:q',lh:IV},
-  {rh:'F4:q G4:q A4:q',lh:R},{rh:'G4:h.~',lh:I},{rh:'_G4:h.~',lh:I},{rh:'_G4:h C4:q',lh:I},
-  {rh:'C4:q E4:q G4:q',lh:R},{rh:'G4:h.',lh:V},{rh:'D4:h.~',lh:V},{rh:'_D4:h D4:e E4:e',lh:V},
-  {rh:'F4:q E4:q D4:q',lh:R},{rh:'C4:h.~',lh:I},{rh:'_C4:h.~',lh:I},{rh:'_C4:h C4:q',lh:I},
-  {rh:'C4:q E4:q G4:q',lh:R},{rh:'C5:h.',lh:IV},{rh:'A4:h.~',lh:IV},{rh:'_A4:h F4:q',lh:IV},
-  {rh:'F4:q G4:q A4:q',lh:R},{rh:'G4:h.~',lh:I},{rh:'_G4:h.~',lh:I},{rh:'_G4:h C4:q',lh:I},
-  {rh:'C4:q E4:q G4:q',lh:R},{rh:'G4:h.',lh:V},{rh:'D4:h.~',lh:V},{rh:'_D4:h D4:e E4:e',lh:V},
-  {rh:'F4:q E4:q D4:q',lh:R},{rh:'C4:h.~',lh:I},{rh:'_C4:h.',lh:I},{rh:'C4:q E4:q G4:q',lh:'C3:h.~'},
-  {rh:'C5:h r:q',lh:'_C3:h r:q'}],3);},
-// p113 Offenbach, key of G
-cancan:()=>{const g='G3:q B3+D4:q B3+D4:q B3+D4:q',d='F#3:q C4+D4:q C4+D4:q C4+D4:q',G='G3+B3+D4',D7='F#3+C4+D4';
-  const a=[{rh:'G4:w',lh:g},{rh:'A4:q C5:q B4:q A4:q',lh:d},{rh:'D5:h D5:h',lh:g},{rh:'D5:q E5:q B4:q C5:q',lh:g}];
-  return buildXML('The Can-Can',1,[...a,{rh:'A4:h A4:h',lh:d},{rh:'A4:q C5:q B4:q A4:q',lh:d},
-  {rh:'G4:q G5:q F#5:q E5:q',lh:`${G}:q r:q r:h`},{rh:'D5:q C5:q B4:q A4:q',lh:'r:w'},...a,
-  {rh:'A4:h A4:h',lh:d},{rh:'A4:q C5:q B4:q A4:q',lh:d},
-  {rh:'G4:q D5:q A4:q B4:q',lh:`${G}:q r:q ${D7}:q r:q`},{rh:'G4:q r:q G4:q r:q',lh:`${G}:q r:q ${G}:q r:q`}]);},
-// p115 key of G; repeat + D.C. al Fine written out
-marines:()=>{const G='G2+B2+D3',C='G2+C3+E3',D7='F#2+C3+D3',G3q=`${G}:q ${G}:q ${G}:q r:q`;
-  const A=[{rh:'D5:q D5:q D5:q D5:q',lh:`${G}:h ${D7}:h`},{rh:'D5:q. G5:e D5:q B4:e C5:e',lh:`${G}:h. r:q`},
-    {rh:'D5:q D5:q C5:e A4:q.',lh:`${G}:h ${D7}:h`}];
-  const B=[{rh:'E5:q C5:q E5:q C5:q',lh:`${C}:h ${C}:h`},{rh:'B4:q. C5:e B4:q G5:e F#5:e',lh:`${G}:h. r:q`},
-    {rh:'E5:q C5:q E5:e G5:q.',lh:`${C}:h ${C}:h`}];
-  return buildXML("The Marines' Hymn",1,[{rh:'r:h. G4:e B4:e',lh:'r:w'},...A,{rh:'G4:h. G4:e B4:e',lh:G3q},...A,
-    {rh:'G4:h. G5:e F#5:e',lh:G3q},...B,{rh:'D5:h. G4:e B4:e',lh:G3q},...A,{rh:'G4:h. r:q',lh:G3q}]);},
-// p119 key of F; repeat written out
-brownjug:()=>{const F='F2+C3',Bb='Bb2+D3',e='Bb4+E5',d='Bb4+D5',desc='C3:q Bb2:q A2:q G2:q';
-  const s1=[{rh:'A4:q C5:q A4+C5:q. C5:e',lh:`${F}:w`},{rh:'Bb4:q D5:q Bb4+D5:q. D5:e',lh:`${Bb}:w`},
-    {rh:`${e}:q ${e}:q ${d}:q ${e}:q`,lh:desc},{rh:'A4+F5:q Bb4+G5:q C5+A5:h',lh:`F2:q r:q ${F}:h`},
-    {rh:'A4:q C5:q A4+C5:q. C5:e',lh:`${F}:w`},{rh:'Bb4:q D5:q Bb4+D5:q. D5:e',lh:`${Bb}:w`},
-    {rh:`${e}:q ${e}:q ${d}:q ${e}:q`,lh:desc},{rh:'Bb4+G5:q A4+F5:q A4+F5:q. r:e',lh:`F2:q r:q ${F}:q. r:e`}];
-  const s2=[{rh:'A5:q F5:q C5:h',lh:`${F}:w`},{rh:'Bb4:q D5:q Bb4+D5:h',lh:`${Bb}:w`},
-    {rh:`${e}:e ${e}:e ${e}:q ${d}:q ${e}:q`,lh:desc},{rh:'A4+F5:q Bb4+G5:q C5+A5:h',lh:`F2:q r:q ${F}:h`},
-    {rh:'A5:q F5:q C5:h',lh:`${F}:w`},{rh:'Bb4:q D5:q Bb4+D5:h',lh:`${Bb}:w`},
-    {rh:`${e}:e ${e}:e ${e}:q ${d}:q ${e}:q`,lh:desc}];
-  return buildXML('Little Brown Jug',-1,[{rh:'r:h. r:e C5:e',lh:'r:w'},...s1,...s2,
-    {rh:'Bb4+G5:q A4+F5:q A4+F5:q. C5:e',lh:`F2:q r:q ${F}:q. r:e`},...s1,...s2,
-    {rh:'Bb4+G5:q A4+F5:q A4+F5:q. r:e',lh:`F2:q r:q ${F}:q. r:e`}]);},
-// p123 key of F, 1-beat pickup
-auldlang:()=>{const F='F3+A3+C4',C7='C3+Bb3+C4',Bb='F3+Bb3+D4',C7b='E3+Bb3+C4';return buildXML('Auld Lang Syne',-1,[
-  {rh:'r:h. C4:q',lh:'r:w'},
-  {rh:'F4:q. F4:e F4:q A4:q',lh:`${F}:w`},{rh:'G4:q. F4:e G4:q A4:q',lh:`${C7}:w`},
-  {rh:'F4:q. F4:e A4:q C5:q',lh:`${F}:h F3:q A3:q`},{rh:'D5:h. D5:q',lh:`${Bb}:h. r:q`},
-  {rh:'C5:q. A4:e A4:q F4:q',lh:`${F}:w`},{rh:'G4:q. F4:e G4:q A4:e G4:e',lh:`${C7}:h. r:q`},
-  {rh:'D4+F4:q. D4:e D4:q C4:q',lh:'F3+Bb3:h E3+Bb3:h'},{rh:'F4:h. D5:q',lh:`${F}:h. r:q`},
-  {rh:'C5:q. A4:e A4:q F4:q',lh:`${F}:h ${F}:h`},{rh:'G4:q. F4:e G4:q D5:q',lh:`${C7b}:h ${C7b}:h`},
-  {rh:'C5:q. A4:e A4:q C5:q',lh:`${F}:h F3:q A3:q`},{rh:'D5:h. D5:q',lh:`${Bb}:h. r:q`},
-  {rh:'C5:q. A4:e A4:q F4:q',lh:`${F}:w`},{rh:'G4:q. F4:e G4:q A4:e G4:e',lh:`${C7}:w`},
-  {rh:'D4+F4:q. D4:e D4:q C4:q',lh:'F3+Bb3:h E3+Bb3:h'},{rh:'F4:h. r:q',lh:`${F}:q C3:q F2:q r:q`}]);},
-// pp124-125 di Capua, key of F; repeat with 1st/2nd endings written out
-solemio:()=>{const f='F3:q. A3+C4:e A3+C4:q A3+C4:q',F1='F3+A3+C4:q r:q r:h',c='E3:q. Bb3+C4:e Bb3+C4:q Bb3+C4:q',C1='E3+Bb3+C4:q r:q r:h';
-  const A=[{rh:'A4+C5:h A4+C5:h~',lh:f},{rh:'_A4+C5:q C5+E5:q C5+E5:q Bb4+D5:q',lh:F1},
-    {rh:'G4+Bb4:w~',lh:c},{rh:'_G4+Bb4:q C5+E5:q C5+E5:q Bb4+D5:q',lh:C1},
-    {rh:'E4+G4:h E4+G4:h~',lh:c},{rh:'_E4+G4:q C4+E4:q D4+F4:q E4+G4:q',lh:C1},
-    {rh:'A4+C5:w~',lh:f},{rh:'_A4+C5:h. E5:q',lh:f},
-    {rh:'Bb4+Db5:w~',lh:'F3:q. Bb3+Db4:e Bb3+Db4:q Bb3+Db4:q'},{rh:'_Bb4+Db5:q Bb4:q Db5+F5:q. Bb4+Db5:e',lh:'F3+Bb3+Db4:w'},
-    {rh:'A4+C5:h A4+C5:h~',lh:f},{rh:'_A4+C5:q A4:q G4:q F4:q',lh:F1}];
-  return buildXML('O Sole Mio!',-1,[{rh:'A4+C5+F5:q A4+C5+F5:q A4+E5:q r:q',lh:'r:w'},...A,
-    {rh:'C5:w~',lh:c},{rh:'_C5:q A4:q G4:q. F4:e',lh:C1},{rh:'F4:w~',lh:f},{rh:'_F4:q r:q r:h',lh:F1},...A,
-    {rh:'C5:w~',lh:c},{rh:'_C5:q C5:q Bb4+G5:q. F5:e',lh:'E3:q Bb3+C4:q E3+Bb3+C4:q. r:e'},
-    {rh:'A4+C5+F5:w~',lh:'F3:q. A3+C4:e A3+C4:q C3:q'},{rh:'_A4+C5+F5:q r:q r:h',lh:'F2:q r:q r:h'}]);},
-// p127 A minor; repeat with endings written out
-jericho:()=>{const ce='C4+E4',bd='B3+D4',A5='A2+E3',run='A2:q E3:e F3:e E3:e D3:e C3:e B2:e',sc='A3:e G#3:e A3:e B3:e C4:e B3:e C4:e D4:e';
-  const A=[{rh:sc,lh:`${A5}:w`},{rh:`${ce}:e ${ce}:e r:e ${ce}:e~ _${ce}:h`,lh:`${A5}:w`},
-    {rh:`${bd}:e ${bd}:e r:e ${bd}:e~ _${bd}:h`,lh:'E2+E3:w'},{rh:`${ce}:e ${ce}:e r:e ${ce}:e~ _${ce}:e D4:e C4:e B3:e`,lh:`${A5}:h. r:q`},
-    {rh:sc,lh:`${A5}:w`},{rh:`${ce}:e ${ce}:e r:e ${ce}:e~ _${ce}:q C4:e D4:e`,lh:`${A5}:h. r:q`}];
-  return buildXML('Jericho',0,[...A,{rh:'E4:q D4:q C4:q B3:q',lh:'r:q E2:q F#2:q G#2:q'},{rh:'A3:h. r:q',lh:run},...A,
-    {rh:'E4:h D4:h',lh:'r:q E2:q r:q E2:q'},{rh:'C4:h B3:h',lh:'r:q F#2:q r:q G#2:q'},{rh:'A3:w~',lh:run},
-    {rh:'_A3:q E4:q C4+A4:q r:q',lh:'A2:q E3:q A2:q r:q'}]);},
-// pp130-131 A minor, 3/4, 1-beat pickup
-greensleeves:()=>{const Am='E3+A3+C4',G='D3+G3+B3',E='E3+G#3+B3',C='G3+C4+E4';
-  const M=(rh,lh)=>({rh,lh});
-  const pair=(r1,r2,c,end)=>[M(r1,`${c}:h.~`),M(r2,end||`_${c}:h.`)];
-  const ending=[M('C5:q. B4:e A4:q',`${Am}:h.`),M('G#4:q. F#4:e G#4:q',`${E}:h.`),M('E4+A4:h.','A3+C4:h.'),M('E4+A4:h.','A3+C4:h.')];
-  return buildXML('Greensleeves',0,[M('r:h A4:q','r:h.'),
-    ...pair('C5:h D5:q','E5:q. F#5:e E5:q',Am),...pair('D5:h B4:q','G4:q. A4:e B4:q',G),
-    ...pair('C5:h A4:q','A4:q. G#4:e A4:q',Am),...pair('B4:h G#4:q','E4:h A4:q',E,`_${E}:h r:q`),
-    ...pair('C5:h D5:q','E5:q. F#5:e E5:q',Am),...pair('D5:h B4:q','G4:q. A4:e B4:q',G),...ending,
-    ...pair('G5:h.','G5:q. F#5:e E5:q',C),...pair('D5:h B4:q','G4:q. A4:e B4:q',G),
-    ...pair('C5:h A4:q','A4:q. G#4:e A4:q',Am),...pair('B4:h G#4:q','E4:h r:q',E,`_${E}:h r:q`),
-    ...pair('G5:h.','G5:q. F#5:e E5:q',C),...pair('D5:h B4:q','G4:q. A4:e B4:q',G),...ending],3);},
-// p133 A minor, 1-beat pickup
-godownmoses:()=>{const Am='A3+C4+E4',X='B3+D4+E4',E7='G#3+D4+E4';
-  const v=[{rh:'C5:q C5:q B4:q B4:q',lh:`${Am}:h ${X}:h`},{rh:'C5:q C5:q A4:h',lh:`${Am}:h ${X}:h`},
-    {rh:'E4:q E4:q G#4:q G#4:q',lh:'E3:q D3:q C3:q B2:q'}];
-  return buildXML('Go Down, Moses',0,[{rh:'r:h. E4:q',lh:'r:w'},...v,{rh:'C4+A4:h. E4:q',lh:'A2+E3:h. r:q'},
-    ...v,{rh:'C4+A4:h. r:q',lh:'A2+E3:h. r:q'},
-    {rh:'A4:q A4:h.',lh:`${Am}:q ${Am}:h.`},{rh:'D5:q D5:h.',lh:'F3+A3+D4:q F3+A3+D4:h.'},
-    {rh:'E5:h E5:q. D5:e',lh:`${Am}:h ${E7}:h`},{rh:'E5:q D5:q C5:e A4:q.',lh:`${E7}:h ${Am}:h`},
-    {rh:'C5:q A4:h.',lh:`${Am}:w`},{rh:'C5:q A4:h.',lh:'F3+A3+C4:w'},
-    {rh:'E4:q E4:q G#4:q G#4:q',lh:'E3:q D3:q C3:q B2:q'},{rh:'C4+A4:h. r:q',lh:'A2+E3:h. r:q'}]);},
-// p135 D minor, 3/4; 2nd time 8va
-scarborough:()=>{const d='D3:q F3:q A3:q',c='C3:q E3:q G3:q';const a=[
-  {rh:'D4:h D4:q',lh:d},{rh:'A4:h A4:q',lh:d},{rh:'E4:q. F4:e E4:q',lh:c},{rh:'D4:h.~',lh:d},
-  {rh:'_D4:q A4:q C5:q',lh:d},{rh:'D5:h C5:q',lh:d},{rh:'A4:q B4:q G4:q',lh:'D3:q G3:q B3:q'},{rh:'A4:h.~',lh:d},
-  {rh:'_A4:h D5:q',lh:d},{rh:'D5:h D5:q',lh:d},{rh:'C5:h A4:q',lh:'C3:q F3:q A3:q'},{rh:'A4:q G4:q F4:q',lh:'F3:q E3:q D3:q'},
-  {rh:'E4:h.~',lh:c},{rh:'_E4:h.',lh:c},{rh:'D4:h A4:q',lh:d},{rh:'G4:h F4:q',lh:c},{rh:'E4:q D4:q C4:q',lh:c},
-  {rh:'D4:h.~',lh:d},{rh:'_D4:h.',lh:d}];
-  return buildXML('Scarborough Fair',-1,[{rh:'r:h.',lh:d},{rh:'r:h.',lh:d},...a,...a.map(m=>({rh:up8(m.rh),lh:m.lh})),
-    {rh:'F5+D6:h.~',lh:d},{rh:'_F5+D6:h.',lh:'D3:h.'}],3);},
-// pp136-137 D minor, 3/4, 2-beat pickup
-raisins:()=>{const d='D3:q F3:q A3:q',g='D3:q G3:q Bb3:q',a='C#3:q G3:q A3:q';return buildXML('Raisins and Almonds',-1,[
-  {rh:'r:q D4:q F4:q',lh:'r:h.'},
-  {rh:'A4:q A4:q A4:q',lh:d},{rh:'A4:q. G4:e F4:e G4:e',lh:d},{rh:'A4:h.~',lh:d},{rh:'_A4:q D4:q F4:q',lh:d},
-  {rh:'A4:q A4:q A4:q',lh:d},{rh:'A4:q. G4:e F4:e G4:e',lh:d},{rh:'A4:h.~',lh:d},{rh:'_A4:h A4:q',lh:d},
-  {rh:'E4:h F4:q',lh:a},{rh:'G4:q F4:q E4:q',lh:a},{rh:'F4:q D4:h~',lh:d},{rh:'_D4:h.',lh:d},
-  {rh:'Bb4:h Bb4:q',lh:g},{rh:'Bb4:q C#5:q D5:q',lh:g},{rh:'A4:h.~',lh:d},{rh:'_A4:h.',lh:d},
-  {rh:'E4:h F4:q',lh:a},{rh:'G4:q F4:q E4:q',lh:a},{rh:'F4:q D4:h~',lh:d},{rh:'_D4:h.',lh:d},
-  {rh:'A4:h A4:q',lh:a},{rh:'G4+C#5:q Bb4:q A4:q',lh:a},{rh:'F4+D5:h.~',lh:d},{rh:'_F4+D5:h.',lh:d},
-  {rh:'A5:h A5:q',lh:a},{rh:'G5+C#6:q Bb5:q A5:q',lh:a},{rh:'F5+D6:h.~',lh:d},{rh:'_F5+D6:q r:h',lh:'D4:q r:h'}],3);},
-// pp138-139 G -> C -> F major (written with accidentals, no key signature)
-wholeworld:()=>{const x4=c=>`${c}:q ${c}:q ${c}:q ${c}:q`,syn=(a,b,c)=>`${a}:e ${b}:q ${a}:e~ _${a}:e ${a}:e ${a}:e ${c}:e`;
-  const G='G2+B2+D3',D7='A2+C3+D3',C='C3+E3+G3',G7='B2+F3+G3',F='F3+A3+C4',C7='E3+Bb3+C4',Bb='F3+Bb3+D4';
-  return buildXML("He's Got the Whole World in His Hands",0,[
-  {rh:'r:h r:e D5:e D5:e B4:e',lh:'r:w'},
-  {rh:'D5:h B4:e G4:e~ _G4:q',lh:x4(G)},{rh:syn('D5','E5','B4'),lh:x4(G)},
-  {rh:'C5:q C5:q A4:e F#4:e~ _F#4:q',lh:x4(D7)},{rh:syn('D5','E5','B4'),lh:x4(D7)},
-  {rh:'D5:h B4:e G4:e~ _G4:q',lh:x4(G)},{rh:syn('D5','E5','B4'),lh:x4(G)},
-  {rh:'D5:q D5:q C5:e A4:e~ _A4:q',lh:x4(D7)},{rh:'G4:h r:e G4:e G4:e E4:e',lh:`${G}:e G2+C3+E3:q ${G}:e r:e r:e r:q`},
-  {rh:'G4:h E4:e C4:e~ _C4:q',lh:x4(C)},{rh:syn('G4','A4','E4'),lh:x4(C)},
-  {rh:'F4:q F4:q D4:e B3:e~ _B3:q',lh:x4(G7)},{rh:syn('G4','A4','E4'),lh:x4(G7)},
-  {rh:'G4:h E4:e C4:e~ _C4:q',lh:x4(C)},{rh:syn('G4','A4','E4'),lh:x4(C)},
-  {rh:'G4:q G4:q F4:e D4:e~ _D4:q',lh:x4(G7)},{rh:'C4:h r:e C5:e C5:e A4:e',lh:`${C}:e C3+F3+A3:q ${C}:e r:e r:e r:q`},
-  {rh:'C5:h A4:e F4:e~ _F4:q',lh:x4(F)},{rh:syn('C5','D5','A4'),lh:x4(F)},
-  {rh:'Bb4:q Bb4:q G4:e E4:e~ _E4:q',lh:x4(C7)},{rh:syn('C5','D5','A4'),lh:x4(C7)},
-  {rh:'C5:h A4:e F4:e~ _F4:q',lh:x4(F)},{rh:syn('C5','D5','A4'),lh:x4(F)},
-  {rh:'C5:q C5:q D5:e E5:e~ _E5:q',lh:x4(C7)},{rh:'A4+F5:h Bb4+F5:h',lh:`${F}:h ${Bb}:h`},{rh:'A4+F5:h r:h',lh:`${F}:h r:h`}]);},
-// pp140-141 Joplin; repeat with 1st/2nd endings written out
-entertainer:()=>{const C='C3+E3+G3',G7='G2+F3+G3',lA='C3:q E3+G3:q C3:q E3+Bb3:q',lB='C3:q F3+A3:q E3+G3:q r:q';
-  const th='E4:e C5:q E4:e C5:q E4:e C5:e~',run='E5:e C5:e D5:e E5:e~ _E5:e B4:e D5:q';
-  const body=[{rh:th,lh:lA},{rh:'_C5:h C5:e C5:e D5:e D#5:e',lh:lB},{rh:run,lh:`${C}:q r:q ${G7}:q r:q`},
-    {rh:'C5:h. D4:e D#4:e',lh:'C3:q E3+G3:q E3+G3:q r:q'},{rh:th,lh:lA},{rh:'_C5:h. A4:e G4:e',lh:lB},
-    {rh:'F#4:e A4:e C5:e E5:e~ _E5:e D5:e C5:e A4:e',lh:'D3:q F#3+A3:q D3:q F3+A3:q'},
-    {rh:'F4+D5:h. D4:e D#4:e',lh:'G3:q G2:q A2:q B2:q'},{rh:th,lh:lA},{rh:'_C5:h C5:e C5:e D5:e D#5:e',lh:lB},
-    {rh:run,lh:`${C}:q r:q ${G7}:q r:q`},{rh:'C5:h. C5:e D5:e',lh:'C3:q E3+G3:q E3+G3:q r:q'},
-    {rh:'E5:e C5:e D5:e E5:e~ _E5:e C5:e D5:e C5:e',lh:'C4:h Bb3+C4:h'},{rh:'E5:e C5:e D5:e E5:e~ _E5:e C5:e D5:e C5:e',lh:'A3+C4:h Ab3+C4:h'},
-    {rh:run,lh:`G3+C4:q r:q ${G7}:q r:q`}];
-  return buildXML('The Entertainer',0,[
-    {rh:'D6:e E6:e C6:e A5:e~ _A5:e B5:e G5:q',lh:'r:w'},{rh:'D5:e E5:e C5:e A4:e~ _A4:e B4:e G4:q',lh:'r:w'},
-    {rh:'D4:e E4:e C4:e A3:e~ _A3:e B3:e r:q',lh:'r:h r:q A3:e Ab3:e'},{rh:'r:h B3+F4+G4:q D4:e D#4:e',lh:'G3:q r:q G2:q r:q'},
-    ...body,{rh:'C5:h. D4:e D#4:e',lh:`${C}:q G2:q A2:q B2:q`},...body,{rh:'C5:h. r:q',lh:`${C}:q G2:q C2:q r:q`}]);},
-// pp142-143 eighth-note triplets (:t); last 4 bars repeat, 2nd time RH 8vb
-amazinggrace:()=>{const C='C3:q E3+G3:q r:q',C7='C3:q E3+Bb3:q r:q',F='F3:q A3+C4:q r:q',D='D3:q F#3+C4:q r:q',G='G3:q B3+D4:q E3:t D3:t B2:t',
-  G7='G2:q F3+B3:q r:q',Am='A2:q C3+E3:q r:q',G7b='G2:q D3+F3:q r:q';
-  const tail=[{rh:'A4+C5:h E5+G5:t D5:t C5:t',lh:Am},{rh:'E5+G5:h D5:t E5:t D5:t',lh:G7b},{rh:'C5+E5:h.~',lh:'C3:q E3+G3:q A3:t G3:t E3:t'}];
-  const dn=a=>a.map(m=>({rh:dn8(m.rh),lh:m.lh}));
-  return buildXML('Amazing Grace',0,[{rh:'r:h G4:e A4:e',lh:'r:h.'},
-  {rh:'E4+C5:h E5:t D5:t C5:t',lh:C},{rh:'G4+E5:h D5:t E5:t D5:t',lh:C7},{rh:'A4+C5:h A4:t C5:t A4:t',lh:F},
-  {rh:'E4+G4:h G4:t A4:t G4:t',lh:C},{rh:'E4+C5:h E5:t D5:t C5:t',lh:C},{rh:'F#4+E5:h D5:t E5:t F#5:t',lh:D},
-  {rh:'B4+G5:h.~',lh:G},{rh:'_B4+G5:h D5:t E5:t F5:t',lh:G7},{rh:'E5+G5:h E5:t G5:t E5:t',lh:C},
-  {rh:'C5:h D5:t C5:t Bb4:t',lh:C7},{rh:'F4+A4:q. F4:e A4:t C5:t A4:t',lh:F},
-  {rh:'E4+G4:h G4:t A4:t G4:t',lh:C},{rh:'E4+C5:h E5:t D5:t C5:t',lh:Am},{rh:'G4+E5:h D5:t E5:t D5:t',lh:G7b},
-  {rh:'E4+C5:h A4:t G4:t E4:t',lh:C},{rh:'G4:h G4:t A4:t G4:t',lh:G7b},
-  {rh:'C5+E5:h E5+G5:t D5:t C5:t',lh:C},{rh:'E5+G5:h D5:t E5:t D5:t',lh:C7},{rh:'A4+C5:h A4:t C5:t A4:t',lh:F},
-  {rh:'E4+G4:h G4:t A4:t G4:t',lh:C},{rh:'C5+E5:h E5+G5:t D5:t C5:t',lh:C},{rh:'E5:h D5:t E5:t F#5:t',lh:D},
-  {rh:'B4+G5:h.~',lh:G},{rh:'_B4+G5:h D5:t E5:t F5:t',lh:G7},{rh:'E5+G5:h E5:t G5:t E5:t',lh:C},
-  {rh:'C5:h D5:t C5:t Bb4:t',lh:C7},{rh:'F4+A4:q. F4:e A4:t C5:t A4:t',lh:F},
-  {rh:'E4+G4:h G4:t A4:t G4:t',lh:'C3:q E3+G3:q r:q'},...tail,{rh:'_C5+E5:h G3:t A3:t G3:t',lh:'C3:q E3+G3:q r:q'},
-  ...dn(tail),{rh:'_C4+E4:h r:q',lh:'C3:q E3+G3:q r:q'}],3);},
-// p45 then p47 (the book's suggestion): melody in RH, then in LH
-saintsboth:()=>{const C='C3+E3+G3',G7='B2+F3+G3',F='C3+F3+A3',c='C4+E4+G4',g='B3+F4+G4',f='C4+F4+A4';
-  const rh45=[
-    {rh:'G4:w~',lh:`r:q ${C}:q ${C}:q ${C}:q`},{rh:'_G4:q C4:q E4:q F4:q',lh:`${C}:q r:q r:h`},
-    {rh:'G4:w~',lh:`r:q ${C}:q ${C}:q ${C}:q`},{rh:'_G4:q C4:q E4:q F4:q',lh:`${C}:q r:q r:h`},
-    {rh:'G4:h E4:h',lh:`r:q ${C}:q r:q ${C}:q`},{rh:'C4:h E4:h',lh:`r:q ${C}:q r:q ${C}:q`},
-    {rh:'D4:w~',lh:`r:q ${G7}:q ${G7}:q ${G7}:q`},{rh:'_D4:q r:q E4:q D4:q',lh:`${G7}:q r:q r:h`},
-    {rh:'C4:h C4:h',lh:`r:q ${C}:q r:q ${C}:q`},{rh:'E4:h G4:h',lh:`r:q ${C}:q r:q ${C}:q`},
-    {rh:'G4:q F4:h.~',lh:`r:h ${F}:q ${F}:q`},{rh:'_F4:h E4:q F4:q',lh:`${F}:h r:h`},
-    {rh:'G4:h E4:h',lh:`r:q ${C}:q r:q ${C}:q`},{rh:'D4:h D4:h',lh:`r:q ${G7}:q r:q ${G7}:q`},
-    {rh:'C4:w~',lh:`r:q ${C}:q ${C}:q ${C}:q`}];
-  const lh47=[
-    {rh:`r:q ${c}:q ${c}:q ${c}:q`,lh:'G3:w~'},{rh:`${c}:q r:q r:h`,lh:'_G3:q C3:q E3:q F3:q'},
-    {rh:`r:q ${c}:q ${c}:q ${c}:q`,lh:'G3:w~'},{rh:`${c}:q r:q r:h`,lh:'_G3:q C3:q E3:q F3:q'},
-    {rh:`r:q ${c}:q r:q ${c}:q`,lh:'G3:h E3:h'},{rh:`r:q ${c}:q r:q ${c}:q`,lh:'C3:h E3:h'},
-    {rh:`r:q ${g}:q ${g}:q ${g}:q`,lh:'D3:w~'},{rh:`${g}:q r:q r:h`,lh:'_D3:q r:q E3:q D3:q'},
-    {rh:`r:q ${c}:q r:q ${c}:q`,lh:'C3:h C3:h'},{rh:`r:q ${c}:q r:q ${c}:q`,lh:'E3:h G3:h'},
-    {rh:`r:h ${f}:q ${f}:q`,lh:'G3:q F3:h.~'},{rh:`${f}:h r:h`,lh:'_F3:h E3:q F3:q'},
-    {rh:`r:q ${c}:q r:q ${c}:q`,lh:'G3:h E3:h'},{rh:`r:q ${g}:q r:q ${g}:q`,lh:'D3:h D3:h'},
-    {rh:`r:q ${c}:q ${c}:q ${c}:q`,lh:'C3:w~'}];
-  return buildXML('When the Saints – RH then LH melody',0,[{rh:'r:q C4:q E4:q F4:q',lh:'r:w'},...rh45,
-    {rh:'_C4:q r:q r:h',lh:`${C}:q C3:q E3:q F3:q`},...lh47,{rh:`${c}:q r:q r:h`,lh:'_C3:q r:q r:h'}]);},
-  ode:()=>buildXML('Ode to Joy',0,[
-    {rh:'E4:q E4:q F4:q G4:q',lh:'C3:w'},{rh:'G4:q F4:q E4:q D4:q',lh:'G2:w'},
-    {rh:'C4:q C4:q D4:q E4:q',lh:'C3:w'},{rh:'E4:q. D4:e D4:h',lh:'G2:h G2:h'},
-    {rh:'E4:q E4:q F4:q G4:q',lh:'C3:w'},{rh:'G4:q F4:q E4:q D4:q',lh:'G2:w'},
-    {rh:'C4:q C4:q D4:q E4:q',lh:'C3:h G2:h'},{rh:'D4:q. C4:e C4:h',lh:'C3:w'}]),
-  chords:()=>buildXML('Chords I–IV–V–I',0,[
-    {rh:'C4+E4+G4:w',lh:'C3:w'},{rh:'C4+F4+A4:w',lh:'F2:w'},
-    {rh:'B3+D4+G4:w',lh:'G2:w'},{rh:'C4+E4+G4:w',lh:'C3+G3:w'}])
-};
-Object.keys(DEMOS).forEach(k=>{const f=DEMOS[k];DEMOS[k]=(...a)=>{ANNK=k;try{return f(...a);}finally{ANNK=null;}};});
-// book markings (tempo, dynamics, chord symbols, fingering, fermatas, lyrics) by bar number, from Alfred's pages
-const ANN={
-ode13:{1:{frh:'3 3 4 5'},2:{frh:'5 4 3 2'},3:{frh:'1 1 2 3'},4:{frh:'3 2 2'},5:{frh:'3 3 4 5'},6:{frh:'5 4 3 2'},7:{frh:'1 1 2 3'},8:{frh:'2 1 1'}},
-aura:{1:{flh:'5 2 3 2',ly:"As the black- bird"},2:{flh:'1 4 1',ly:'in the Spring,'},3:{flh:'2 3 4 3',ly:"'neath the wil- low"},4:{flh:'2',ly:'tree'},
-  5:{flh:'5 2 3 2',ly:'sat and piped, I'},6:{flh:'1 4 1',ly:'heard him sing,'},7:{flh:'2 3 4 3',ly:'sing- ing "Au- ra'},8:{flh:'2',ly:'Lee."'}},
-hatdance:{1:{flh:'1 3'},3:{flh:'4 3 2 4'},4:{flh:'3 5'},5:{frh:'5 3'},7:{frh:'2 3 4 2'},8:{frh:'1'}},
-lightly:{1:{frh:'5'},5:{flh:'1'}},
-rhody:{1:{frh:'3'},5:{flh:'1'}},
-claire:{1:{dyn:'p',frh:'1'}},
-tisket:{1:{dyn:'mf',dynOn:'lh',flh:'1'},5:{flh:'2'}},
-wenceslas:{1:{txt:'Moderately fast',dyn:'f',frh:'4',ly:'Good King Wen- ces-'},2:{ly:"las look'd out,"},3:{frh:'2',ly:'On the feast of'},4:{ly:'Ste- phen,'},
-  5:{dyn:'f',dynOn:'lh',flh:'2',ly:'When the snow lay'},6:{ly:'round a- bout,'},7:{flh:'4',ly:'Deep and crisp and'},8:{ly:'e- ven.'}},
-jingle:{1:{txt:'Merrily',dyn:'f',frh:'3',flh:'5/1',ly:'Jin- gle, bells!'},2:{ly:'Jin- gle, bells!'},3:{ly:'Jin- gle all the'},4:{ly:'way!'},
-  5:{frh:'4',flh:'4/1',ly:'Oh, what fun it'},6:{ly:'is to ride a'},7:{ly:'one- horse o- pen'},8:{ly:'sleigh! _'},
-  9:{frh:'3',flh:'5/1',ly:'Jin- gle, bells!'},10:{ly:'Jin- gle, bells!'},11:{ly:'Jin- gle all the'},12:{ly:'way!'},
-  13:{frh:'4',flh:'4/1',ly:'Oh, what fun it'},14:{ly:'is to ride a'},15:{frh:'5 . 4 2',flh:'4/1',ly:'one- horse o- pen'},16:{ly:'sleigh!'}},
-harm45:{1:{dyn:'mf'}},
-brotherjohn:{1:{txt:'Moderately fast',dyn:'p',frh:'1',flh:'5/3/1',ly:'Are you sleep- ing,'},2:{ly:'Are you sleep- ing,'},3:{frh:'3',ly:'Broth- er John?'},4:{ly:'Broth- er John?'},
-  5:{dyn:'f',frh:'5 4 3',ly:'Time for break- fast!'},6:{ly:'Time for break- fast!'},7:{frh:'1',flh:'. 1',ly:'Please come~on!'},8:{ly:'Please come~on!'}},
-merrily:{1:{txt:'Merrily',dyn:'mf',ch:'C',frh:'3',flh:'5/3/1'},3:{ch:'G7',flh:'5/2/1'},4:{ch:'C',flh:'5/3/1'},5:{frh:'3'},7:{ch:'G7'},8:{ch:'C'}},
-largo:{1:{txt:'Slow',dyn:'mf',ch:'C',frh:'3',flh:'5/3/1'},3:{ch:'G7',flh:'5/2/1'},5:{ch:'C',frh:'3'},7:{ch:'G7'},8:{ch:'C'}},
-maryann:{1:{txt:'Moderately fast',dyn:'mf',dynOn:'lh',flh:'3'},4:{dyn:'p',ch:'G7',frh:'1/4/5'},5:{flh:'4'},6:{flh:'5 4'},8:{ch:'C',frh:'1/3/5'},9:{flh:'3'},12:{ch:'G7'},13:{flh:'4'},14:{flh:'5 4'},16:{ch:'C'}},
-rockets:{1:{txt:'Moderately fast',dyn:'f',flh:'5'},2:{frh:'1'},3:{ch:'G7',flh:'5/2/1'},4:{ch:'C',flh:'5/3/1'},5:{dyn:'p',flh:'5'},6:{frh:'1'},7:{ch:'G7'},8:{ch:'C'}},
-warmupcgf:{1:{dyn:'mf',dynOn:'lh',ch:'C',flh:'5/3/1'},2:{ch:'G7',flh:'5/2/1'},3:{ch:'C',flh:'5/3/1'},4:{ch:'F',flh:'5/2/1'},5:{ch:'C',flh:'5/3/1'}},
-burden:{1:{txt:'Rhythmically',dyn:'mf',dynOn:'lh',flh:'. 5 3 2'}},
-lovesomebody:{1:{txt:'Happily',dyn:'f',frh:'1'},2:{frh:'2 3 4',flh:'2/1 3/1 4/1'},4:{frh:'4 3 2',flh:'4/1 3/1 2/1'},5:{frh:'1'},7:{frh:'3'},9:{dyn:'p',txt:'2nd time p'}},
-moneycant:{1:{txt:'March time',dyn:'f',frh:'5 . 4'},2:{frh:'3',flh:'5/1'},3:{frh:'. . 2'},4:{frh:'1',flh:'3/1'},5:{frh:'1'},6:{flh:'2/1'},9:{dyn:'p'},15:{dyn:'f'}},
-cuckoo:{1:{txt:'Happily',dyn:'mf',ch:'G',frh:'5',flh:'5/3/1'},3:{ch:'D7',flh:'5/2/1'},4:{ch:'G'},5:{ch:'G',frh:'5'},7:{ch:'D7'},8:{ch:'G'},9:{ch:'D7',frh:'2'},11:{ch:'G'},13:{frh:'5'},15:{ch:'D7'},16:{ch:'G'}},
-lizajane:{1:{txt:'Moderately fast',dyn:'mf',dynOn:'lh',flh:'3 5',ly:'Got a gal in'},2:{flh:'3 1',ly:'Bal- ti- more;'},3:{dyn:'f',frh:'3',flh:'5/3/1',ly:"Li'l Li- za"},4:{ly:'Jane!'},
-  5:{dyn:'mf',dynOn:'lh',flh:'3',ly:'Four- teen kids, ex-'},6:{ly:"pec- tin' more;"},7:{dyn:'f',frh:'3',ly:"Li'l Li- za"},8:{ly:'Jane!'},
-  9:{dyn:'mf',dynOn:'lh',ly:'If my Li- za'},10:{ly:'you should see;'},11:{dyn:'f',ly:"Li'l Li- za"},12:{ly:'Jane!'},
-  13:{dyn:'mf',dynOn:'lh',ly:'Send her to me'},14:{ly:'C. O. D.;'},15:{dyn:'f',ly:"Li'l Li- za"},16:{ly:'Jane!'}},
-browneyes:{1:{txt:'Moderately fast',dyn:'mf',ch:'G',frh:'3',flh:'5/3/1'},3:{ch:'C'},5:{ch:'G',frh:'3'},7:{ch:'D7'},9:{ch:'G',frh:'3'},11:{ch:'C'},13:{ch:'D7',frh:'5'},15:{ch:'G'}},
-goodmorning:{1:{txt:'Happily',dyn:'mf',dynOn:'lh',flh:'. 4',ly:'Good'},2:{ly:'morn- ing to'},3:{frh:'. 4/5',lyOn:'both',ly:'you! _ Good'},4:{frh:'. . 2',flh:'3',lyOn:'both',ly:'morn- ing to'},
-  5:{frh:'. 3/5',lyOn:'both',ly:'you! _ Good'},6:{frh:'5',ly:'morn- ing, Dear'},7:{frh:'. . 4',flh:'2 F',lyOn:'both',ly:'___! _ _ Good'},8:{ly:'morn- ing to'},9:{frh:'. F',flh:'F',lyOn:'lh',ly:'you!'}},
-birthday:{1:{txt:'Happily',dyn:'mf',dynOn:'lh',flh:'. 4',ly:'Hap- py'},2:{ly:'Birth- day to'},3:{frh:'. 4/5',lyOn:'both',ly:'you! _ Hap- py'},4:{frh:'. . 2',flh:'3',lyOn:'both',ly:'Birth- day to'},
-  5:{frh:'. 3/5',lyOn:'both',ly:'you! _ Hap- py'},6:{frh:'5',ly:'Birth- day, Dear'},7:{frh:'. . 4',flh:'2 F',lyOn:'both',ly:'___! _ _ Hap- py'},8:{ly:'Birth- day to'},9:{frh:'. F',flh:'F',lyOn:'lh',ly:'you!'}},
-shoofly:{1:{txt:'Brightly',dyn:'mf',frh:'3 . 1'}},
-skiplou:{1:{txt:'Brightly',dyn:'mf',frh:'3 . 1',ly:'Lost my part- ner,'},2:{frh:'3 . . 5',ly:'Skip to my Lou!'},3:{frh:'2 . 1',ly:'Lost my part- ner,'},4:{frh:'2 . . 4',ly:'Skip to my Lou!'},
-  5:{frh:'3',ly:'Lost my part- ner,'},6:{frh:'. . . F',ly:'Skip to my Lou!'},7:{frh:'2 3 4 3',ly:'Skip to my Lou, my'},8:{ly:"dar- lin'!"}},
-needprayer:{1:{txt:'Rhythmically, not too fast',dyn:'mf'}},
-alouette:{1:{txt:'Brightly',dyn:'f',ch:'C',frh:'1',flh:'5/3/1'},2:{ch:'G7 C@3',frh:'2'},3:{dyn:'p',ch:'C'}},
-lavender:{1:{txt:'Moderately fast',dyn:'mf',frh:'1 5'}},
-kumbaya:{1:{txt:['Moderately slow','2nd time both hands 8va'],dyn:'mf',frh:'1 3'}},
-londonbridge:{1:{txt:['Brightly','2nd time play RH 8va'],dyn:'f',frh:'4 5 4 3'}},
-michael:{1:{txt:'Moderately slow',dyn:'mf',frh:'. 1 2',ly:'Mich- ael,'},2:{frh:'4',ly:'row the boat a-'},3:{frh:'. 2',ly:'shore, Al- le-'},4:{flh:'5/2',ly:'lu-'},5:{dyn:'mf@2',dynOn:'lh',lyOn:'both',ly:'_ ia! Mich- ael,'},
-  6:{ly:'row the boat a-'},7:{ly:'shore, Al- le-'},8:{frh:'4',ly:'lu- _'},9:{ly:'ia! Sis- ter,'},10:{ly:'help to trim the'},11:{ly:'sail, Al- le-'},12:{ly:'lu-'},13:{lyOn:'both',ly:'_ ia! Sis- ter,'},
-  14:{ly:'help to trim the'},15:{ly:'sail, Al- le-'},16:{ly:'lu- _'},17:{ly:'ia!'}},
-blowman:{1:{txt:'Moderately fast',dyn:'f',frh:'. 4',ly:'Come'},2:{ly:'all ye young'},3:{frh:'2 1 2',ly:'fel- lows who'},4:{frh:'4',ly:'fol- low the'},5:{frh:'. 1 2',ly:'sea, Sing- ing'},6:{frh:'4',ly:'"Way!'},7:{ly:'Hey!'},
-  8:{frh:'3',ly:'Blow the man'},9:{frh:'1',ly:'down!" And'},10:{ly:'please pay at-'},11:{frh:'3',ly:'ten- tion and'},12:{ly:'lis- ten to'},13:{frh:'F',flh:'F',ly:'me;'},14:{frh:'4',ly:'Give us some'},15:{ly:'time to'},16:{txt:'ritardando',ly:'blow the man'},17:{ly:'down!'}},
-lullaby:{1:{txt:'Andante',dyn:'p'}},
-joyworld:{1:{txt:'Joyfully',dyn:'f'}},
-cockles:{1:{txt:'Moderately slow',dyn:'mf',flh:'. 1',ly:'In'},2:{dyn:'p',dynOn:'lh',frh:'1',flh:'5/3/1',ly:"Dub- lin's fair"},3:{ly:'cit- y where'},4:{ly:'girls are so'},5:{ly:'pret- ty I'},6:{ly:'first set my'},7:{ly:'eyes on sweet'},8:{ly:'Mol- ly Ma-'},
-  9:{lyOn:'both',ly:'_ lone, She'},10:{frh:'1',ly:'wheeled a wheel-'},11:{ly:'bar- row through'},12:{ly:'streets broad and'},13:{ly:'nar- row, Cry- ing'},14:{ly:'"Cock- les and'},15:{ly:'mus- sels, a-'},16:{txt:'ritardando',ly:'live, a- live-'},17:{frh:'F',flh:'. F',ly:'o!"'}},
-oldsmoky:{1:{txt:['Moderately slow','Extended position'],dyn:'mf',frh:'. 1'},2:{frh:'. 2 3'},3:{frh:'5'},4:{frh:'3'}},
-cancan:{1:{txt:'Brightly',dyn:'f',frh:'1'}},
-marines:{1:{txt:'Moderate march tempo',dyn:'f'}},
-brownjug:{1:{txt:'Moderately fast',dyn:'mf'}},
-auldlang:{1:{txt:'Moderately slow',dyn:'mf',frh:'. 1',ly:'Should'},2:{frh:'2',flh:'5/3/1',ly:'auld ac- quaint- ance'},3:{flh:'5/2/1',ly:'be for- got, And'},4:{frh:'1 . 2 4',ly:'nev- er brought to'},5:{ly:'mind? Should'},6:{frh:'4 2 . 1',ly:'auld ac- quaint- ance'},
-  7:{frh:'3',ly:'be for- got, And _'},8:{ly:'days of auld lang'},9:{dyn:'f@3',frh:'4 5',ly:'syne? For'},10:{ly:'auld _ lang _'},11:{ly:'syne, my dear, For'},12:{ly:'auld _ lang _'},13:{dyn:'mf@3',ly:"syne; We'll"},14:{ly:'take a cup of'},15:{frh:'3',ly:'kind- ness yet, For _'},16:{ly:'auld _ lang _'},17:{frh:'F',ly:'syne.'}},
-solemio:{1:{txt:'Moderately slow',dyn:'f'}},
-jericho:{1:{txt:'Moderately fast',dyn:'mf'}},
-greensleeves:{1:{txt:'Moderately slow',dyn:'mp'}},
-godownmoses:{1:{txt:'Moderately slow',dyn:'p',frh:'. 1',ly:'When'},2:{frh:'5',ly:'Is- rael was in'},3:{ly:"E- gypt's land,"},4:{frh:'2 . 4',ly:'Let my peo- ple'},5:{dyn:'mf@3',ly:'go! Op-'},6:{ly:'pressed so hard they'},7:{ly:'could not stand,'},8:{frh:'2',ly:'Let my peo- ple'},9:{dyn:'p',ly:'go!'},
-  10:{dyn:'f',frh:'1',ly:'Go down,'},11:{frh:'4',ly:'Mo- ses,'},12:{frh:'5',ly:"'Way down in"},13:{ly:"E- gypt's land, _"},14:{dyn:'mf',ly:'Tell old'},15:{ly:'Pha- raoh,'},16:{frh:'2',ly:'Let my peo- ple'},17:{dyn:'p',ly:'go.'}},
-raisins:{1:{txt:'Moderately',dyn:'mf',ch:'Dm',frh:'1 3'}},
-wholeworld:{1:{txt:'Moderately & rhythmically',dyn:'mf'}},
-entertainer:{1:{txt:['Not fast!','8va'],dyn:'f'}},
-amazinggrace:{1:{txt:['Moderately slow','legato, with feeling'],dyn:'p'}},
-saintsboth:{1:{txt:'March time',dyn:'f'}},
-dueling:{1:{dyn:'mf'}},
-};
-// Saints: pickup + 15 body bars, written-out repeat
-(()=>{const ly=['Oh, when the','Saints','go march- ing','in,','Oh, when the','Saints go','march- ing','in,','How I','want to','join that','num- ber,','When the','Saints go','march- ing','in!'];
-  const ch={2:'C',8:'G7',10:'C',12:'F',14:'C',15:'G7',16:'C'},A={};
-  ly.forEach((l,i)=>{const b=i+1;A[b]={ly:l};if(ch[b])A[b].ch=ch[b];if(b>1){A[b+16]={ly:l};if(ch[b])A[b+16].ch=ch[b];}});
-  A[17]={ly:'Oh, when the'};A[33]={ly:'_'};
-  Object.assign(A[1],{txt:'March time',dyn:'f',frh:'. 1 3 4'});Object.assign(A[2],{frh:'5',flh:'. 5/3/1'});Object.assign(A[9],{frh:'. . 3'});Object.assign(A[13],{frh:'. 3'});
-  ANN.saints=A;})();
-// Scarborough Fair: 2 intro bars, the tune (19 bars), the tune again 8va, ending
-(()=>{const ly=['Are you',"goin' to",'Scar- bor- ough','fair?','Pars- ley,','sage, Rose-','mar- y and','thyme.','Re-','mem- ber','me to','one who lives','there.','_','She was','once a','true love of','mine.','_'];
-  const A={1:{txt:'Moderately slow',dyn:'p',dynOn:'lh',flh:'5 3 1'}};
-  ly.forEach((l,i)=>{A[3+i]={ly:l};A[22+i]={ly:l};});
-  Object.assign(A[3],{dyn:'mp',frh:'1'});Object.assign(A[11],{dyn:'mf@2'});Object.assign(A[17],{dyn:'p'});Object.assign(A[22],{dyn:'mp',txt:'2nd time 8va'});Object.assign(A[30],{dyn:'mf@2'});Object.assign(A[36],{dyn:'p'});
-  A[41]={dyn:'pp',txt:'ritard.'};A[42]={frh:'F'};ANN.scarborough=A;})();
-
-
-
+// Piano Tutor — app: score drawing, practice, coach, warm-up, progress and UI
+// Classic script: loaded by index.html in this order: core.js, songs.js, app.js. They share one global scope.
 // ---------- layout & rendering ----------
 const W=1000,L=20,R=20,HS=5; // half-space
 let S=null; // current score state
@@ -805,6 +110,11 @@ function renderScore(){
     const x2=nx&&nx.sys===n.sys?nx.x:n.x+26;
     el('path',{d:`M${n.x} ${y} Q${(n.x+x2)/2} ${y+10} ${x2} ${y}`,stroke:'#555',fill:'none','stroke-width':1.3},svg);
   });
+  // slurs: an arc over (treble) or under (bass) the phrase
+  sc.notes.forEach(n=>{if(!n.slurStart||n.sys===undefined)return;
+    const nx=sc.notes.find(o=>o.slurStop&&o.staff===n.staff&&o.t>n.t);const sys=systems[n.sys];if(!sys)return;
+    const x2=nx&&nx.sys===n.sys?nx.x:(sys.endX||n.x+80),up=n.staff===0,y1=yAt(sys,n.staff,n.pos)+(up?-16:16),y2=nx&&nx.sys===n.sys?yAt(sys,n.staff,nx.pos)+(up?-16:16):y1,lift=Math.min(28,10+(x2-n.x)/14)*(up?-1:1);
+    el('path',{d:`M${n.x} ${y1} C${n.x+(x2-n.x)*.25} ${y1+lift} ${x2-(x2-n.x)*.25} ${y2+lift} ${x2} ${y2}`,stroke:'#555',fill:'none','stroke-width':1.2,class:'slur'},svg);});
   drawAnnotations(svg,sc,systems);
   svg.appendChild(S.ghostG=el('g',{},svg));
   S.labelG=el('g',{},svg);drawLabels();
@@ -917,8 +227,7 @@ function fitScoreWrap(){
 // ---------- practice engine ----------
 const bad=st=>st.errs>0||!!st.hadErr;
 function buildSteps(ov){
-  ov=ov||{};S.lastOv=ov;pbHalt();S.drillRun=ov.from!==undefined;S.loop=null;
-  if(!ov.keep)S.sp={phase:'full',queue:[],streak:0,fixed:[],fullRuns:0};
+  ov=ov||{};S.lastOv=ov;pbHalt();S.drillRun=ov.from!==undefined;
   const sc=S.score,hand=$('hands').value;
   let from=Math.max(1,+$('mFrom').value||1)-1,to=Math.min(sc.measures.length,+$('mTo').value||sc.measures.length)-1;
   if(ov.from!==undefined){from=ov.from;to=ov.to;}
@@ -945,7 +254,7 @@ function refreshStyles(){
     if(!n.inRange)c+=' dim';
     else if(n.tieStop)c+=' tied';
     else{const st=n.stp,i=S.steps.indexOf(st);
-      if(st&&i<S.idx)c+=n.missed?' err':(n.hadMiss&&!(S.loop&&S.loop.measure===st.measure))?' fixed':' ok';
+      if(st&&i<S.idx)c+=n.missed?' err':n.hadMiss?' fixed':' ok';
       else if(st===cur())c+=S.hit.has(n.midi)?' ok':(n.missed?' err':' cur');}
     n.el.setAttribute('class',c);
     if(n.stemEl)n.stemEl.setAttribute('class','stem'+(n.inRange?'':' dim'));
@@ -968,7 +277,6 @@ function refreshNext(){
 function refreshStats(){
   const done=S.steps.slice(0,S.idx),clean=done.filter(s=>!bad(s)).length;
   $('stats').textContent=`Step ${Math.min(S.idx+1,S.steps.length)}/${S.steps.length} · clean ${clean}/${done.length} · wrong notes ${S.errTotal}`;
-  $('spInfo').textContent=spInfo();
 }
 function say(text,cls){const f=$('feedback');f.className=cls||'';void f.offsetWidth;f.className=cls||'';$('msg').innerHTML=text;}
 
@@ -1012,7 +320,6 @@ function noteOn(m){
 function advance(){
   const done=S.steps[S.idx];done.doneAt=performance.now();noteMeasureProgress(done);
   S.idx++;S.hit=new Set();
-  if(guidedLoop(done)){refreshAll();return;}
   const tm=timingOf(done);
   if(S.idx>=S.steps.length){finish();}
   else{ // repeated notes must be struck again (tied notes are already left out of the steps)
@@ -1023,12 +330,9 @@ function advance(){
 }
 function finish(){
   S.finished=true;metStop();
-  if(WU.on&&S.songId.startsWith('wu:')){wuExerciseDone();return;}if(!S.drillRun)recordSession();
+  if(WU.on&&S.songId.startsWith('wu:')){wuExerciseDone();return;}
+  if(TH.on&&S.songId.startsWith('th:')){thDone();return;}if(!S.drillRun)recordSession();
   if(coachOn()&&coAfterRun())return;
-  if($('sp').checked&&spAfterRun())return;
-  if($('seq').checked&&!S.drillRun){const h=$('hands').value;
-    if(h==='right'||h==='left'){const nxt=h==='right'?'left':'both';setHands(nxt);
-      say(h==='right'?'✓ Right hand done — now the left hand.':'✓ Left hand done — now both hands together.','good');return;}}
   const total=S.steps.length,clean=S.steps.filter(s=>!bad(s)).length;
   const byM={};S.steps.forEach(s=>{if(bad(s))byM[s.measure]=(byM[s.measure]||0)+s.errs+(s.hadErr?1:0);});
   const worst=Object.entries(byM).sort((a,b)=>b[1]-a[1]);
@@ -1049,71 +353,6 @@ function finish(){
 }
 function tierOf(p){return p>=100?['🏆','Flawless!','Every single note was right first time — superb.']:p>=95?['🌟','Outstanding!','Almost perfect.']:p>=85?['🎉','Great playing!','Really solid.']:p>=70?['👏','Nice work!','You\'re getting there.']:['💪','Good effort!','Every run gets cleaner — try the trouble spots below.'];}
 function chime(){try{if(!ac)return;const t0=ac.currentTime;[72,76,79,84].forEach((m,i)=>{const o=ac.createOscillator(),g=ac.createGain(),t=t0+i*.12;o.type='triangle';o.frequency.value=440*Math.pow(2,(m-69)/12);g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.2,t+.02);g.gain.exponentialRampToValueAtTime(.0001,t+.6);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.65);});}catch(e){}}
-// ---------- guided mode: repeat a bar with a mistake until it is solid ----------
-function guidedLoop(st){ // call after S.idx++; returns true if it moved back to repeat the bar
-  if(!$('seq').checked||S.drillRun||!st)return false;
-  const ms=S.steps.filter(x=>x.measure===st.measure);
-  if(ms[ms.length-1]!==st)return false;
-  const clean=ms.every(x=>!x.errs),need=spNeed();
-  const start=()=>{S.idx=S.steps.indexOf(ms[0]);S.hit=new Set();ms.forEach(x=>{x.firstAt=null;if(x.errs)x.hadErr=true;x.errs=0;x.notes.forEach(n=>{if(n.missed)n.hadMiss=true;n.missed=false;});});metStart(S.idx);};
-  if(S.loop&&S.loop.measure===st.measure){
-    S.loop.streak=clean?S.loop.streak+1:0;
-    if(S.loop.streak>=need){S.loop=null;say(`✓ Bar ${st.measure+1} is solid — carrying on.`,'good');return false;}
-    start();
-    say(clean?`✓ Clean ${S.loop.streak}/${need} — again.`:`✗ Not clean — count reset to 0/${need}. Again.`,clean?'good':'bad');
-    return true;
-  }
-  if(!clean){
-    S.loop={measure:st.measure,streak:0};start();
-    say(`Mistake in bar ${st.measure+1} — let's repeat it until you get ${need} clean runs in a row.`,'bad');
-    return true;
-  }
-  return false;
-}
-
-// ---------- smart practice: drill trouble measures, then back to the full song ----------
-const spNeed=()=>Math.max(1,+$('spNeed').value||2);
-function spInfo(){
-  if(S&&S.loop)return `🔁 Repeating bar ${S.loop.measure+1}: clean runs in a row ${S.loop.streak}/${spNeed()}. A mistake resets the count.`;
-  if(!$('sp').checked||!S||!S.sp)return '';
-  const sp=S.sp;
-  if(sp.phase==='drill')return `🎯 Drilling measure ${sp.queue[0]+1}: clean runs in a row ${sp.streak}/${spNeed()}. Trouble measures left: ${sp.queue.map(m=>m+1).join(', ')}. Then back to the full song.`;
-  return `🎼 Full pass ${sp.fullRuns+1}${sp.fixed.length?` — drilled so far: measures ${sp.fixed.join(', ')}`:''}. Any mistakes get drilled afterwards.`;
-}
-function spSummary(){
-  if(!$('sp').checked||!S.sp||!S.sp.fixed.length)return '';
-  return `<div>Smart practice: drilled measures ${S.sp.fixed.join(', ')}, then finished with a clean full pass (${S.sp.fullRuns} full pass${S.sp.fullRuns>1?'es':''}).</div>`;
-}
-function spAfterRun(){ // true = more practice queued, false = show the normal summary
-  if(!S.sp)S.sp={phase:'full',queue:[],streak:0,fixed:[],fullRuns:0};
-  const sp=S.sp,byM={};
-  S.steps.forEach(st=>{if(bad(st))byM[st.measure]=1;});
-  const bad=Object.keys(byM).map(Number).sort((a,b)=>a-b);
-  if(sp.phase==='full'){
-    sp.fullRuns++;
-    if(!bad.length)return false;
-    sp.queue=bad;sp.phase='drill';sp.streak=0;
-    bad.forEach(m=>{if(!sp.fixed.includes(m+1))sp.fixed.push(m+1);});sp.fixed.sort((a,b)=>a-b);
-    buildSteps({keep:true,from:bad[0],to:bad[0]});
-    say(`Full pass done — ${bad.length} measure${bad.length>1?'s':''} had mistakes. Let's drill measure ${bad[0]+1}.`,'bad');
-    return true;
-  }
-  const m=sp.queue[0];
-  sp.streak=bad.length?0:sp.streak+1;
-  let msg;
-  if(sp.streak>=spNeed()){
-    sp.queue.shift();sp.streak=0;
-    if(!sp.queue.length){
-      sp.phase='full';buildSteps({keep:true});
-      say(`✓ Measure ${m+1} is solid. All trouble spots drilled — back to the full song.`,'good');return true;
-    }
-    msg=`✓ Measure ${m+1} is solid. Next: measure ${sp.queue[0]+1}.`;
-  }else msg=bad.length?`Not clean yet — measure ${m+1} again.`:`✓ Clean! ${sp.streak}/${spNeed()} — once more.`;
-  const t=sp.queue[0];buildSteps({keep:true,from:t,to:t});
-  say(msg,bad.length?'bad':'good');
-  return true;
-}
-$('sp').onchange=()=>{if(S){buildSteps();say($('sp').checked?'Smart practice on — play the song; mistakes will be drilled afterwards.':'Smart practice off.');}};
 function showGhost(m,st){
   const n=st.notes[0],sys=S.systems[n.sys];const g=S.ghostG;g.innerHTML='';
   const staff=m>=60?0:1,sharp=[1,3,6,8,10].includes(m%12);
@@ -1126,6 +365,7 @@ function showGhost(m,st){
   for(let p=base0+10;p<=pos;p+=2)el('line',{x1:x-9,x2:x+9,y1:yAt(sys,staff,p),y2:yAt(sys,staff,p),stroke:'#dc2626'},g);
   clearTimeout(S.ghostT);S.ghostT=setTimeout(()=>g.innerHTML='',1800);
 }
+
 
 
 // ---------- metronome (optional) ----------
@@ -1432,7 +672,6 @@ function refreshSavedSelect(){refreshSongSel();
   sel.value=S&&DB.songs[S.songId]&&DB.songs[S.songId].xml?S.songId:'';
 }
 $('saved').onchange=()=>{const id=$('saved').value;if(id&&DB.songs[id]&&DB.songs[id].xml)loadXml(DB.songs[id].xml,id);};
-$('btnExport').onclick=()=>{const t=$('xfer');t.value=JSON.stringify({songs:DB.songs,last:DB.last});t.select();try{navigator.clipboard.writeText(t.value);}catch(e){}};
 function cleanImport(o){ // only plain song records with safe ids; nothing that can touch prototypes
   const out=Object.create(null),bad=['__proto__','constructor','prototype'];
   if(!o||typeof o!=='object'||!o.songs||typeof o.songs!=='object')throw new Error('not a backup');
@@ -1440,7 +679,6 @@ function cleanImport(o){ // only plain song records with safe ids; nothing that 
   for(const id of Object.keys(o.songs)){const r=o.songs[id];if(bad.includes(id)||!/^(demo|xml|wu):[A-Za-z0-9_-]{1,80}$/.test(id)||!r||typeof r!=='object'||Array.isArray(r))continue;
     const c=strip(r);c.title=String(c.title||'Untitled').slice(0,200);if(c.xml!=null&&(typeof c.xml!=='string'||c.xml.length>MAX_XML))delete c.xml;out[id]=c;}
   return out;}
-$('btnImport').onclick=()=>{try{const o=JSON.parse($('xfer').value);Object.assign(DB.songs,cleanImport(o));dbSave();refreshSavedSelect();updateProgressUI();markMeasures();say('Progress imported.','good');}catch(e){say('⚠ Could not read that progress data.','bad');}};
 
 // ---------- note names toggle ----------
 function applyNames(){$('score').classList.toggle('names',$('names').checked);}
@@ -1457,7 +695,6 @@ function syncHandBtns(){document.querySelectorAll('#handBtns button').forEach(b=
 function setHands(v){$('hands').value=v;syncHandBtns();if(S)buildSteps();}
 document.querySelectorAll('#handBtns button').forEach(b=>b.onclick=()=>{setHands(b.dataset.h);
   if(S)say(b.dataset.h==='both'?'Both hands.':`${b.dataset.h==='right'?'Right':'Left'} hand only — the other hand is greyed out.`);});
-$('seq').onchange=()=>{if(!S)return;if($('seq').checked){setHands('right');say('Guided practice: right hand first, then left, then both. Any bar with a mistake repeats until you play it cleanly '+spNeed()+' times in a row.');}};
 syncHandBtns();
 
 // ---------- music words: glossary, quiz and score labels ----------
@@ -1548,7 +785,7 @@ function barPic(items){ // a 4/4 measure on G; '?' marks the missing note
 }
 let RQ=null,RS={streak:0,best:0};try{RS=Object.assign(RS,JSON.parse(localStorage.getItem('pianoTutor.rhythm')||'{}'));}catch(e){}
 const rqSave=()=>{try{localStorage.setItem('pianoTutor.rhythm',JSON.stringify(RS));}catch(e){}};
-const pick=a=>a[Math.floor(Math.random()*a.length)];
+const thPick=a=>a[Math.floor(Math.random()*a.length)];
 function rqNext(){
   const head=`<div style="font-size:13px;color:#64748b">🔥 ${RS.streak} in a row · best ${RS.best}</div>`;
   if(Math.random()<.35){ // how many counts?
@@ -1732,7 +969,9 @@ function coSetup(hands,from,to){ // from/to: 0-based measures; undefined = whole
   $('mFrom').value=1;$('mTo').value=S.score.measures.length;
   buildSteps(from===undefined?{keep:true}:{keep:true,from,to});
 }
+const noEmoji=t=>t==null?t:String(t).replace(/\s*(\p{Extended_Pictographic}|\u{1F3FB}-\u{1F3FF})\uFE0F?/gu,'').replace(/^\s+/,'');
 function coShow(sayTxt,sub,btns,note,chip){
+  sayTxt=noEmoji(sayTxt);sub=noEmoji(sub);note=noEmoji(note);btns=(btns||[]).map(b=>({...b,t:noEmoji(b.t)}));
   CO.last=[sayTxt,sub,btns,note,chip];
   const c=coRec(),L=coLevels(),box=$('coach');
   const phases=PH.map((p,i)=>`<span data-ph="${i}" title="Go to this step" class="${i<c.phase?'done':i===c.phase?'now':''}">${i<c.phase?'✓ ':''}${PHS[i]}</span>`).join('<b>›</b>');
@@ -1750,7 +989,7 @@ function coShow(sayTxt,sub,btns,note,chip){
   fitScoreWrap();
 }
 function coStart(){
-  if(!S)return;$('sp').checked=false;$('seq').checked=false;
+  if(!S)return;
   if(!coSession)coSession=Date.now();
   const c=coRec();coSkipEmpty(c);
   CO={song:S.songId,mode:'',queue:[],improved:[],runFails:0,level:Math.max(0,Math.min(c.level||0,coLevels().length-1))};
@@ -1960,7 +1199,7 @@ function stRender(){
   syncToggles();
   // heads-up when you reach a bar you've often missed
   let h='';
-  if(S&&S.steps&&S.steps.length&&!S.loop&&!(coachOn()&&CO.mode==='fix')&&typeof troubleList==='function'){
+  if(S&&S.steps&&S.steps.length&&!(coachOn()&&CO.mode==='fix')&&typeof troubleList==='function'){
     const st=S.steps[Math.min(S.idx,S.steps.length-1)],r=songRec(),tl=troubleList();
     if(st&&tl.includes(st.measure)&&r&&r.measures[st.measure]){const m=r.measures[st.measure],k=m.recent.filter(x=>x===0).length;
       h=`<b>Watch bar ${st.measure+1}</b> — slipped in ${k} of your last ${m.recent.length} plays. Take it steady.`;}
@@ -1971,7 +1210,7 @@ function stRender(){
   const tk=$('navWarmTick');if(tk)tk.textContent=wuDoneToday()?'✓ today':'';
   if(h!==stLast){$('hudWarn').innerHTML=h;stLast=h;}
 }
-setInterval(stRender,300);
+setInterval(()=>{if(!document.hidden){stRender();thTick();}},400);
 
 // ---- steps: where you are, what's next, skip ahead or test out ----
 function coNextPhase(p){for(let i=p+1;i<PH.length;i++)if(i>=2||coHasStaff(PH[i].staff))return i;return -1;}
@@ -2150,7 +1389,7 @@ function setMode(m){
   try{localStorage.setItem('pianoTutor.mode',m);}catch(e){}
   if(!S)return;
   if(m==='coach')coStart();
-  else{CO={};pbHalt();$('met').checked=false;$('mFrom').value=1;$('mTo').value=S.score.measures.length;setHands('both');$('sp').checked=false;$('seq').checked=false;buildSteps();say('Free play — play the whole song through. Mistakes are noted, never drilled.');}
+  else{CO={};pbHalt();$('met').checked=false;$('mFrom').value=1;$('mTo').value=S.score.measures.length;setHands('both');buildSteps();say('Free play — play the whole song through. Mistakes are noted, never drilled.');}
   fitScoreWrap();
 }
 document.querySelectorAll('#modeBtns button').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
@@ -2247,6 +1486,36 @@ function lineSvg(pts,label){ // pts: [{x:label,y:0-100}]
 const jbar=(p,lbl)=>`<div class="jwrap"><div class="jbar"><i style="width:${p}%"></i></div><em>${p}%${lbl?' · '+lbl:''}</em></div>`;
 let dashSong=null;
 function openDash(id){dashSong=id||null;renderDash();openPane('dashPane');}
+// ---- insights: plain-language findings from the data the app already keeps ----
+function songInsights(m){
+  const out=[],ss=m.ss.map(x=>x.pct);
+  if(ss.length>=4){const k=Math.min(3,Math.floor(ss.length/2)),a=ss.slice(0,k).reduce((x,y)=>x+y,0)/k,b=ss.slice(-k).reduce((x,y)=>x+y,0)/k,d=Math.round(b-a);
+    out.push(d>=5?`📈 Improving: your last ${k} run-throughs average ${Math.round(b)}%, up ${d} points on your first ${k}.`:d<=-5?`📉 Your last ${k} run-throughs average ${Math.round(b)}%, down ${-d} points — maybe slow down a notch, or warm up first.`:`➖ Holding steady at about ${Math.round(b)}% per run-through.`);}
+  const meas=(m.r&&m.r.measures)||{},stub=[],fixed=[];
+  Object.entries(meas).forEach(([i,x])=>{const rec=x.recent||[],miss=rec.filter(v=>v===0).length;
+    if(x.bad>=4&&miss>=2)stub.push(+i+1);else if(x.bad>=2&&rec.length>=2&&rec.slice(-2).every(v=>v===1))fixed.push(+i+1);});
+  if(stub.length)out.push(`🧱 Stubborn: bar${stub.length>1?'s':''} ${stub.sort((a,b)=>a-b).join(', ')} keep tripping you up across plays — slow, hands-separate work there pays off most.`);
+  if(fixed.length)out.push(`✅ Fixed: bar${fixed.length>1?'s':''} ${fixed.sort((a,b)=>a-b).join(', ')} used to go wrong and ${fixed.length>1?'are':'is'} now clean.`);
+  const hist=(m.c&&m.c.hist)||[];
+  if(hist.length>=2){const d0=dayKey(new Date(hist[0].d)),days=k=>Math.max(1,Math.round((new Date(k+'T12:00')-new Date(d0+'T12:00'))/864e5)+1);
+    const firstAt=p=>{const h=hist.find(x=>x.p>=p);return h?dayKey(new Date(h.d)):null;};
+    const marks=[[25,'right hand'],[45,'left hand'],[60,'both hands'],[95,'book speed']].map(([p,n])=>{const k=firstAt(p);return k?`${n} by day ${days(k)}`:null;}).filter(Boolean);
+    if(marks.length)out.push(`⏱ Pace through the stages: ${marks.join(', ')}.`);}
+  return out;
+}
+function habitInsights(ms){
+  const wl=wuLog(),day={};
+  ms.forEach(m=>Object.entries((m.r&&m.r.days)||{}).forEach(([k,d])=>{const o=day[k]||(day[k]={n:0,w:0,ms:0});o.n+=d.n||0;o.w+=d.w||0;o.ms+=d.ms||0;}));
+  const ks=Object.keys(day).filter(k=>day[k].n+day[k].w>=40),acc=k=>day[k].n/(day[k].n+day[k].w);
+  const avg=a=>a.length?Math.round(100*a.reduce((x,k)=>x+acc(k),0)/a.length):null,out=[];
+  const wu=ks.filter(k=>(wl[k]||{}).done),nwu=ks.filter(k=>!(wl[k]||{}).done);
+  if(wu.length>=3&&nwu.length>=3){const a=avg(wu),b=avg(nwu);out.push(a-b>=2?`🔥 On warm-up days your notes are ${a}% right, against ${b}% without — the warm-up seems to help.`:b-a>=2?`🔥 Warm-up days: ${a}% right vs ${b}% without — no boost showing yet.`:`🔥 Warm-up or not, your accuracy is about the same (${a}% vs ${b}%).`);}
+  else out.push(`🔥 Warm up on a few more days and I'll show whether it helps your accuracy (${wu.length} warm-up day${wu.length===1?'':'s'} so far).`);
+  const lng=ks.filter(k=>day[k].ms>=15*6e4),sht=ks.filter(k=>day[k].ms<15*6e4);
+  if(lng.length>=3&&sht.length>=3){const a=avg(lng),b=avg(sht);out.push(`⏳ Days of 15+ minutes: ${a}% of notes right; shorter days: ${b}%.${a>b+2?' Longer sessions are paying off.':b>a+2?' You may tire on long days — try a short break around 15 minutes.':''}`);}
+  return out;
+}
+const insBlock=(t,items)=>items.length?`<div class="dsec ins"><h3>${t}</h3><ul>${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:'';
 function renderDash(){dashSong?renderSongDash(dashSong):renderAllDash();$('dashBody').scrollTop=0;}
 function renderAllDash(){
   $('dashBack').style.display='none';$('dashTitle').textContent='📊 My progress';
@@ -2258,6 +1527,7 @@ function renderAllDash(){
   const weakAll=ms.reduce((a,m)=>a+m.weak.length,0),learned=ms.filter(m=>m.c&&m.c.learned).length;
   const wl=WORDS.filter(learned_=>(WS[learned_.t]||0)>=3).length;
   let h=`<div class="tiles">${tile(started.length+' / '+ms.length,'Songs started')}${tile(learned,'Songs learned 🏆')}${tile(set.size,'Days practised',set.size?'since '+fmtDay([...set].sort()[0]):'')}${tile(streakOf(set)+' day'+(streakOf(set)===1?'':'s'),'Current streak')}${tile(wk+' / 7','Days this week')}${tile(avg+'%','Average song progress','songs you\'ve started')}${tile(cleanAll==null?'—':cleanAll+'%','Bars clean first time','all songs')}${tile(runs,'Full run-throughs')}${tile(tot?fmtDur(tot):'—','Practice time','tracked from 20 Nov')}${tile(weakAll,'Weak bars to fix')}${tile(wl+' / '+WORDS.length,'Music words learned')}${tile(RS.best,'Best “Count it” streak')}</div>`;
+  h+=insBlock('What helps you',habitInsights(ms));
   h+=`<div class="dsec"><h3>Practice calendar <span class="hint">(last 12 weeks · darker = more songs that day)</span></h3>${calSvg(k=>(daySongs[k]||[]).length,(k,v)=>v?daySongs[k].join(', '):'no practice')}<div class="dtip"></div></div>`;
   h+=`<div class="dsec"><h3>All songs <span class="hint">(tap a song for its details)</span></h3><div class="srow hdr"><span>Song</span><span>Progress</span><span class="num">Days</span><span class="num opt">Last played</span><span class="num opt">Best run</span><span class="num">Weak bars</span></div>`+
     ms.map(m=>`<div class="srow" data-id="${esc(m.id)}"><span><b>${esc(m.title)}</b><br><span class="stage">${esc(m.stage)}</span></span>${jbar(m.pct)}<span class="num">${m.days.length}</span><span class="num opt">${fmtDay(m.last)}</span><span class="num opt">${m.best==null?'—':m.best+'%'}</span><span class="num">${m.weak.length?'⚠ '+m.weak.length:m.days.length?'✓ 0':'—'}</span></div>`).join('')+'</div>';
@@ -2269,6 +1539,7 @@ function renderSongDash(id){
   const r=m.r||{},dset=new Set(m.days);
   let h=`<div class="dsec" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><span class="stage" style="font-size:14px">${esc(m.stage)}</span><div style="flex:1;min-width:200px">${jbar(m.pct,'song journey')}</div><button class="primary" data-act="play">▶ Practise this song</button></div>`;
   h+=`<div class="tiles">${tile(m.days.length,'Days played',m.first?'first: '+fmtDay(m.first):'')}${tile(fmtDay(m.last),'Last played')}${tile(m.ss.length,'Full run-throughs')}${tile(m.best==null?'—':m.best+'%','Best run',m.latest==null?'':'latest '+m.latest+'%')}${tile(m.barClean==null?'—':m.barClean+'%','Bars clean first time',m.barPlays?m.barPlays+' bar plays':'')}${tile(m.acc==null?'—':m.acc+'%','Note accuracy',m.notes+m.wrong?`${m.wrong} wrong of ${m.notes+m.wrong}`:'tracked from 20 Nov')}${tile(m.ms?fmtDur(m.ms):'—','Practice time')}${tile(m.strong.length+' / '+m.bars.length,'Solid bars')}</div>`;
+  h+=insBlock('What the data says',songInsights(m));
   h+=`<div class="dsec"><h3>Bars <span class="hint">(based on your last 5 plays of each bar)</span></h3><div class="barmap">${m.bars.map(b=>`<div class="bm ${b.st}" data-tip="${esc(`Bar ${b.i+1}: `+(b.st==='new'?'not played yet':`${b.m.plays} plays, missed in ${b.miss} of the last ${b.m.recent.length}`))}" title="Bar ${b.i+1}">${b.i+1}<span>${{strong:'✓',shaky:'~',weak:'⚠',new:'·'}[b.st]}</span></div>`).join('')}</div>
     <div class="legend"><span><i style="background:#0ca30c"></i>✓ Solid (${m.strong.length})</span><span><i style="background:#fab219"></i>~ Getting there (${m.shaky.length})</span><span><i style="background:#d03b3b"></i>⚠ Weak — missed 2+ of last 5 (${m.weak.length})</span><span><i style="background:#f1efe9;border:1px dashed #c3c2b7"></i>· Not played yet (${m.fresh.length})</span></div><div class="dtip"></div>
     <div class="cols2" style="margin-top:10px"><div class="blist"><b>Needs work:</b> ${m.weak.length?m.weak.map(b=>`<button data-act="bar" data-m="${b.i}">⚠ Bar ${b.i+1}</button>`).join('')+(m.weak.length>1?` <button class="primary" data-act="weak">Drill all weak bars</button>`:''):m.shaky.length?'no weak bars — bars '+m.shaky.map(b=>b.i+1).join(', ')+' are nearly there':'nothing yet 👍'}</div>
@@ -2372,7 +1643,7 @@ function loadXml(text,id){
   try{
     const sc=parseScore(text);id=id||('xml:'+hashStr(text));S={score:sc,songId:id};
     const rec=DB.songs[id]||(DB.songs[id]={title:sc.title,measures:{},sessions:[],updated:Date.now()});
-    const isWu=id.startsWith('wu:');rec.title=sc.title;rec.nBars=sc.measures.length;lastPress=0;if(!id.startsWith('demo:')&&!isWu)rec.xml=text;if(!isWu)DB.last=id;dbSave();
+    const isWu=id.startsWith('wu:')||id.startsWith('th:');rec.title=sc.title;rec.nBars=sc.measures.length;lastPress=0;if(!id.startsWith('demo:')&&!isWu)rec.xml=text;if(!isWu)DB.last=id;dbSave();
     $('mFrom').value=1;$('mTo').value=sc.measures.length;$('mTo').max=sc.measures.length;
     renderScore();buildKeyboard();applyKb();applyNames();buildSteps();refreshSavedSelect();updateProgressUI();if(isCoach()&&!isWu)coStart();
     say(`“${esc(sc.title)}” · ${sc.measures.length} bars`);
@@ -2382,9 +1653,6 @@ $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>MA
   try{loadXml(/\.mxl$/i.test(f.name)?await unzipMxl(await f.arrayBuffer()):await f.text());}catch(err){say('⚠ '+err.message,'bad');}};
 $('demo').onchange=()=>{loadXml(DEMOS[$('demo').value](),'demo:'+$('demo').value);closeDrawer();};
 $('btnXml').onclick=()=>loadXml($('xmlText').value);
-$('btnRestart').onclick=()=>S&&buildSteps();
-$('btnBack').onclick=()=>{if(S&&S.idx>0){S.loop=null;S.idx--;S.hit=new Set();$('summary').style.display='none';refreshAll();}};
-$('btnSkip').onclick=()=>{if(S&&cur()){cur().errs++;noteMeasureProgress(cur());const sk=cur();S.idx++;S.hit=new Set();if(guidedLoop(sk)){refreshAll();return;}if(S.idx>=S.steps.length)finish();refreshAll();}};
 ['hands','mFrom','mTo'].forEach(id=>$(id).onchange=()=>S&&buildSteps());
 // reference image
 function showImg(blob){const i=$('refimg');i.src=URL.createObjectURL(blob);i.style.display='block';}
@@ -2434,7 +1702,7 @@ function wuArt(st){
 function wuRing(left,total){const r=26,c=2*Math.PI*r,o=c*(1-left/total);
   return `<svg width="70" height="70" viewBox="0 0 70 70" aria-label="${left} seconds left"><circle cx="35" cy="35" r="${r}" fill="none" stroke="#e7e0d2" stroke-width="6"/><circle cx="35" cy="35" r="${r}" fill="none" stroke="#9a3412" stroke-width="6" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${o}" transform="rotate(-90 35 35)" style="transition:stroke-dashoffset .9s linear"/><text x="35" y="41" font-size="18" font-weight="700" text-anchor="middle" fill="#1c1917">${left}</text></svg>`;}
 function wuModal(o){ // {step,title,cue,sub,art,btns,timer}
-  clearInterval(WU.animT);$('wuMini').hidden=true;wuCard('');
+  clearInterval(WU.animT);wuCard('');
   const m=$('wuModal');m.hidden=false;
   $('wumStep').textContent=o.step||'Warm-up';
   $('wumDots').innerHTML=WU.on?WU_STEPS.map((s,i)=>`<i class="${i<WU.i?'done':i===WU.i?'now':''}"></i>`).join(''):'';
@@ -2448,8 +1716,6 @@ function wuModal(o){ // {step,title,cue,sub,art,btns,timer}
 function wuHideModal(){clearInterval(WU.animT);$('wuModal').hidden=true;}
 function wuMiniShow(title,sub){wuCard(title,sub||'',[{t:'Skip',f:()=>{wuCard('');wuNext();}},{t:'End warm-up',f:()=>{wuCard('');wuFinish(false);}}]);}
 $('wumX').onclick=()=>{if(WU.on)wuFinish(false);else wuHideModal();};
-$('wuMiniShow').onclick=()=>wuFinish(false);
-$('wuMiniSkip').onclick=()=>{$('wuMini').hidden=true;wuNext();};
 function wuPianoIntro(st){
   wuHideModal();
   wuMiniShow(`Warm-up ${WU.i+1}/${WU_STEPS.length} · ${st.t}`,`${st.d} Play it through once.`);
@@ -2508,7 +1774,7 @@ function wuExerciseDone(){ // called when a warm-up pattern is played through
   WU.retried=false;wuNext();
 }
 function wuFinish(done){
-  clearInterval(WU.timer);wuHideModal();$('wuMini').hidden=true;wuCard('');
+  clearInterval(WU.timer);wuHideModal();wuCard('');
   const l=wuLog(),k=dayKey(),rec=l[k]||{done:false,ms:0};
   if(done){rec.done=true;try{chime();}catch(e){}}
   try{localStorage.setItem('pianoTutor.wuSkip',k);}catch(e){}
@@ -2523,6 +1789,114 @@ function wuFinish(done){
   ptRender();
 }
 $('navWarm').onclick=wuStart;
+// ---------- theory drills: note reading, intervals & chords, key signatures, sight-reading ----------
+const TH={on:false};
+const TH_NOTES={rh:['C4','D4','E4','F4','G4','A4','B4','C5','D5','E5','F5','G5'],lh:['C3','D3','E3','F3','G3','A3','B3','G2','A2','B2','F2']};
+const pick=a=>a[Math.floor(Math.random()*a.length)];
+const TH_IVL=[['2nd',1],['3rd',2],['4th',3],['5th',4]];
+const TH_CHORDS=[{n:'C chord',lh:'C3+E3+G3'},{n:'G7 chord',lh:'B2+F3+G3'},{n:'F chord',lh:'C3+F3+A3'},{n:'G chord',lh:'G2+B2+D3'},{n:'D7 chord',lh:'F#2+C3+D3'}];
+const WHITE=['C','D','E','F','G','A','B'];
+const upSteps=(n,k)=>{const i=WHITE.indexOf(n[0]),o=+n.slice(-1),j=i+k;return WHITE[j%7]+(o+Math.floor(j/7));};
+function thStart(kind){
+  closeDrawer();wuHideModal();pbHalt();metStop();
+  if(!TH.on){TH.prev=S&&S.songId;TH.mode=isCoach()?'coach':'free';}
+  TH.on=true;TH.kind=kind;document.body.classList.add('th');document.body.classList.remove('coach');
+  if(kind==='keys'){thKeys();return;}
+  let ms=[],title,hands='both',sub;
+  if(kind==='notes'){title='Note reading';sub='Play each note as it lights up. Say its name as you play.';
+    for(let i=0;i<10;i++){const lh=i%2===1;const n=thPick(TH_NOTES[lh?'lh':'rh']);ms.push(lh?{rh:'r:w',lh:n+':w'}:{rh:n+':w',lh:'r:w'});}}
+  else if(kind==='ivl'){title='Intervals & chords';sub='Play each interval or chord. Its name shows here as you go.';TH.names=[];
+    for(let i=0;i<8;i++){if(i%2===0){const [nm,k]=thPick(TH_IVL),lo=thPick(['C4','D4','E4','F4','G4']);ms.push({rh:`${lo}+${upSteps(lo,k)}:w`,lh:'r:w'});TH.names.push(`a ${nm} (${lo.slice(0,-1)}–${upSteps(lo,k).slice(0,-1)})`);}
+      else{const c=thPick(TH_CHORDS);ms.push({rh:'r:w',lh:c.lh+':w'});TH.names.push(`the ${c.n}`);}}}
+  else{title='Sight-reading';sub='A new tune every time, in C position. Play it straight through at a steady pace — no stopping.';hands='right';
+    let p=2;const deg=['C4','D4','E4','F4','G4'];
+    for(let b=0;b<4;b++){const rh=[];let left=4;
+      while(left>0){const d=b===3&&left===4?'w':(left>=2&&Math.random()<.3?'h':'q');const len=d==='w'?4:d==='h'?2:1;
+        p=Math.max(0,Math.min(4,p+thPick([-1,-1,1,1,0,2,-2])));if(b===3&&left===len)p=0;rh.push(deg[p]+':'+d);left-=len;}
+      ms.push({rh:rh.join(' '),lh:'r:w'});}}
+  TH.title=title;
+  loadXml(buildXML(title,0,ms),'th:'+kind);$('hands').value=hands;syncHandBtns();$('met').checked=false;
+  TH.namesWas=$('names').checked;$('names').checked=false;applyNames&&applyNames();buildSteps();
+  thCard(sub);
+}
+function thCard(sub){wuCard(TH.title,sub,[{t:'New set',f:()=>thStart(TH.kind)},{t:'More drills',f:thHub},{t:'Finish',f:thEnd}]);}
+function thTick(){if(!TH.on||TH.kind!=='ivl'||!S||!S.steps)return;const i=Math.min(S.idx,S.steps.length-1),m=S.steps[i]&&S.steps[i].measure;
+  if(m!==TH.lastM&&TH.names&&TH.names[m]){TH.lastM=m;thCard(`Now: ${TH.names[m]}. Play it with ${m%2?'your left hand':'your right hand'}.`);}}
+function thDone(){ // a drill score was played through
+  const tot=S.steps.length,clean=S.steps.filter(x=>!bad(x)).length,pace=TH.kind==='sight'?paceOf(S.steps):null;
+  const log=thLog(),k=dayKey();(log[k]=log[k]||[]).push({kind:TH.kind,pct:Math.round(100*clean/Math.max(1,tot))});thSave(log);
+  try{if(clean===tot)chime();}catch(e){}
+  wuCard(`${TH.title}: ${clean} of ${tot} right first time`,(pace?`About ${pace.bpm} BPM, ${pace.steady?'steady ✓':'a bit uneven'}. `:'')+(clean===tot?'Perfect! 🎉':'Try a new set — it gets easier fast.'),
+    [{t:'New set',f:()=>thStart(TH.kind)},{t:'More drills',f:thHub},{t:'Finish',f:thEnd}]);
+}
+function thLog(){try{return JSON.parse(localStorage.getItem('pianoTutor.theory')||'{}');}catch(e){return {};}}
+function thSave(l){try{localStorage.setItem('pianoTutor.theory',JSON.stringify(l));}catch(e){}}
+function thEnd(){
+  TH.on=false;document.body.classList.remove('th');wuCard('');wuHideModal();
+  if(TH.namesWas!=null){$('names').checked=TH.namesWas;applyNames&&applyNames();}
+  if(TH.mode==='coach')document.body.classList.add('coach');
+  const p=TH.prev;if(p&&p.startsWith('demo:')&&DEMOS[p.slice(5)])loadXml(DEMOS[p.slice(5)](),p);else if(p&&DB.songs[p]&&DB.songs[p].xml)loadXml(DB.songs[p].xml,p);else loadXml(DEMOS.jingle(),'demo:jingle');
+}
+// key signatures: multiple choice in the pop-up
+const TH_KEYS=[['C major',0],['G major',1],['F major',-1],['D major',2],['B♭ major',-2],['A major',3],['E♭ major',-3]];
+function keySvg(f){const flat=f<0,n=Math.abs(f),sharpY=[0,15,-5,10,25,5],flatY=[20,5,25,10,30,15];let s='';
+  for(let i=0;i<5;i++)s+=`<line x1="20" x2="300" y1="${40+i*12}" y2="${40+i*12}" stroke="#3f3a33"/>`;
+  s+=`<text x="26" y="98" font-size="74" fill="#3f3a33" font-family="'Noto Music','Bravura','Segoe UI Symbol','Apple Symbols',serif">𝄞</text>`;
+  for(let i=0;i<n;i++)s+=`<text x="${96+i*16}" y="${(flat?flatY:sharpY)[i]+46}" font-size="26" text-anchor="middle" fill="#1c1917">${flat?'♭':'♯'}</text>`;
+  if(!n)s+=`<text x="160" y="125" font-size="13" text-anchor="middle" fill="#78716c">(no sharps or flats)</text>`;
+  return {svg:`<svg viewBox="0 0 320 140" aria-hidden="true">${s}</svg>`};}
+function thKeys(){TH.q=0;TH.right=0;TH.title='Key signatures';thKeyQ();}
+function thKeyQ(){
+  if(TH.q>=8){const log=thLog(),k=dayKey();(log[k]=log[k]||[]).push({kind:'keys',pct:Math.round(100*TH.right/8)});thSave(log);
+    wuModal({step:'Theory · Key signatures',title:`${TH.right} of 8 right`,cue:TH.right===8?'Perfect! 🎉':'Nice — again?',sub:'Tip: the last sharp is one step below the key name; the second-last flat is the key name.',
+      btns:[{t:'Again',f:thKeys},{t:'More drills',f:thHub},{t:'Finish',f:thEnd}]});return;}
+  const pool=TH_KEYS.slice(0,TH.q<4?4:7),ans=thPick(pool),opts=[ans,...pool.filter(x=>x!==ans).sort(()=>Math.random()-.5).slice(0,3)].sort(()=>Math.random()-.5);
+  wuModal({step:`Theory · Key signatures · ${TH.q+1} of 8`,title:'Which key is this?',cue:'',sub:'',art:keySvg(ans[1]),
+    btns:opts.map(o=>({t:o[0],f:()=>{const ok=o===ans;if(ok)TH.right++;TH.q++;
+      $('wumCue').textContent=ok?'✓ Right!':`✗ It’s ${ans[0]}`;$('wumCue').style.color=ok?'#166534':'#b91c1c';$('wumBtns').innerHTML='';setTimeout(()=>{$('wumCue').style.color='';thKeyQ();},ok?700:1600);}}))});
+  // keep the answer buttons neutral so the first one doesn't look "right"
+  const f=$('wumBtns').firstChild;if(f)f.className='';
+}
+function thHub(){
+  wuCard('');const log=thLog(),today=log[dayKey()]||[];
+  const D=[['notes','Note reading','Read a note, play it.'],['ivl','Intervals & chords','2nds to 5ths, and the C, G7, F, G and D7 chords.'],['keys','Key signatures','Name the key from its sharps or flats.'],['sight','Sight-reading','A fresh tune each time — play it straight through.']];
+  wuModal({step:'Theory',title:'Theory drills',cue:'',sub:'',btns:[]});
+  $('wumSub').innerHTML=`<div class="thgrid">${D.map(([k,t,d])=>{const r=today.filter(x=>x.kind===k);return `<button class="thcard" data-k="${k}"><b>${t}</b><span>${d}</span>${r.length?`<em>Today: ${r.length} set${r.length>1?'s':''}, best ${Math.max(...r.map(x=>x.pct))}%</em>`:''}</button>`;}).join('')}</div>`;
+  $('wumSub').querySelectorAll('.thcard').forEach(b=>b.onclick=()=>thStart(b.dataset.k));
+  const bb=$('wumBtns');const c=document.createElement('button');c.textContent='Close';c.onclick=()=>{wuHideModal();if(TH.on)thEnd();};bb.appendChild(c);
+}
+$('navTheory').onclick=()=>{closeDrawer();thHub();};
+
+// ---- backup & restore: everything the app saves, as one file you keep somewhere safe ----
+const BK_KEYS=['goal','kb','labels','midi','mode','names','out','rhythm','sync','words','wu'];
+function backupData(){const extra={};BK_KEYS.forEach(k=>{try{const v=localStorage.getItem('pianoTutor.'+k);if(v!=null)extra[k]=v;}catch(e){}});
+  return {app:'piano-tutor',v:2,at:new Date().toISOString(),songs:DB.songs,last:DB.last,extra};}
+function backupMark(){try{localStorage.setItem('pianoTutor.lastBackup',String(Date.now()));}catch(e){}bkRender();}
+function backupAge(){try{const t=+localStorage.getItem('pianoTutor.lastBackup');return t?Date.now()-t:Infinity;}catch(e){return Infinity;}}
+const hasProgress=()=>Object.entries(DB.songs).some(([id,r])=>!/^(wu|th):/.test(id)&&((r.sessions||[]).length||Object.keys(r.days||{}).length||r.coach));
+async function backupSave(){
+  const txt=JSON.stringify(backupData()),name=`piano-tutor-backup-${dayKey()}.json`;
+  try{const f=new File([txt],name,{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[f]})){await navigator.share({files:[f],title:'Piano Tutor backup'});backupMark();bkSay('Backup shared ✓ — save it to Files or iCloud Drive.');return;}}catch(e){if(e&&e.name==='AbortError')return;}
+  try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);backupMark();bkSay('Backup file saved ✓ ('+name+').');return;}catch(e){}
+  backupCopy();
+}
+async function backupCopy(){const t=$('xfer');t.value=JSON.stringify(backupData());t.select();
+  try{await navigator.clipboard.writeText(t.value);backupMark();bkSay('Backup copied ✓ — paste it into Notes or Files to keep it.');}catch(e){bkSay('Select the text in the box and copy it to keep a backup.');}}
+function restoreFrom(txt){
+  let o;try{o=JSON.parse(txt);}catch(e){bkSay('⚠ That isn’t a Piano Tutor backup.');return;}
+  let n=0;try{const songs=cleanImport(o);n=Object.keys(songs).length;Object.assign(DB.songs,songs);}catch(e){bkSay('⚠ That isn’t a Piano Tutor backup.');return;}
+  if(o.extra&&typeof o.extra==='object')BK_KEYS.forEach(k=>{const v=o.extra[k];if(typeof v==='string'&&v.length<200000)try{localStorage.setItem('pianoTutor.'+k,v);}catch(e){}});
+  dbSave();refreshSavedSelect();updateProgressUI();markMeasures();ptRender();bkSay(`Restored ✓ — ${n} song${n===1?'':'s'} of progress.`);say('Progress restored.','good');
+}
+const bkSay=t=>{const e=$('bkMsg');if(e)e.textContent=t;};
+function bkRender(){const e=$('bkAge');if(!e)return;const a=backupAge();e.textContent=a===Infinity?'Never backed up yet.':`Last backup ${a<864e5?'today':Math.round(a/864e5)+' day'+(Math.round(a/864e5)===1?'':'s')+' ago'}.`;}
+$('btnBkSave').onclick=backupSave;$('btnExport').onclick=backupCopy;
+$('btnImport').onclick=()=>restoreFrom($('xfer').value);
+$('bkFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>MAX_FILE){bkSay('⚠ That file is too big.');return;}restoreFrom(await f.text());e.target.value='';};
+$('navBackup').onclick=()=>{openPane('drawer');const p=$('prog');if(p)p.open=true;const d=$('bkBox');if(d){d.open=true;d.scrollIntoView({block:'center'});}bkRender();};
+bkRender();
+
 // ---- journey pill in the header: which coach stage this song is at, at a glance ----
 function journeyStages(c){
   const L=c?tempoLadder(c.target):[60,70,80],ph=c?c.phase:-1,lv=c?Math.min(c.level||0,L.length-1):0,learned=c&&c.learned,clean=c?(c.cleanDays||[]).length:0;
@@ -2551,7 +1925,7 @@ function jrShow(){
   add('Close',wuHideModal,isCoach());
 }
 $('jrny').onclick=jrShow;
-setInterval(jrRender,700);
+setInterval(()=>{if(!document.hidden)jrRender();},1500);
 
 // ---- one set of controls in the bottom bar: Pause · Restart step · Skip step · Test this step ----
 function ctlPaused(){return coachOn()?CO.mode==='paused':!!(S&&S.paused);}
@@ -2620,7 +1994,7 @@ function songTitleOf(id){const o=[...$('demo').options].find(o=>'demo:'+o.value=
 function openSongId(id){if(id.startsWith('demo:')&&DEMOS[id.slice(5)])loadXml(DEMOS[id.slice(5)](),id);else if(DB.songs[id]&&DB.songs[id].xml)loadXml(DB.songs[id].xml,id);}
 function recapData(){
   const today=dayKey(),days={};
-  Object.entries(DB.songs).forEach(([id,r])=>{if(id.startsWith('wu:')||!r.days)return;Object.entries(r.days).forEach(([k,d])=>{if(k>=today||!(d.ms>30000||d.runs))return;(days[k]=days[k]||[]).push({id,ms:d.ms||0,runs:d.runs||0,best:d.best});});});
+  Object.entries(DB.songs).forEach(([id,r])=>{if(/^(wu|th):/.test(id)||!r.days)return;Object.entries(r.days).forEach(([k,d])=>{if(k>=today||!(d.ms>30000||d.runs))return;(days[k]=days[k]||[]).push({id,ms:d.ms||0,runs:d.runs||0,best:d.best});});});
   const keys=Object.keys(days).sort().reverse().slice(0,2);
   return keys.map(k=>({k,songs:days[k].sort((a,b)=>b.ms-a.ms),ms:days[k].reduce((a,s)=>a+s.ms,0)}));
 }
@@ -2648,6 +2022,7 @@ function recapShow(force){
   const bb=$('wumBtns');bb.innerHTML='';
   const add=(t,f,p)=>{const e=document.createElement('button');e.textContent=t;if(p)e.className='primary';e.onclick=f;bb.appendChild(e);};
   if(sg)add(sg.btn,()=>{wuHideModal();if(S.songId!==sg.id)openSongId(sg.id);if(!isCoach())setMode('coach');},true);
+  if(hasProgress()&&backupAge()>7*864e5){$('wumSub').insertAdjacentHTML('beforeend',`<p class="rc-bk">💾 ${backupAge()===Infinity?'You haven’t backed up your progress yet.':'It’s been over a week since your last backup.'} It takes one tap.</p>`);add('Back up now',()=>{backupSave();});}
   add('Choose a song',()=>{wuHideModal();$('btnLib').click();},!sg);add('Close',wuHideModal);
 }
 
