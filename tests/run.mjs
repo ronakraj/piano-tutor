@@ -95,5 +95,12 @@ await test('imported repeats with 1st/2nd endings play in order, and slurs are d
     loadXml(x);return {order:S.score.notes.map(n=>n.step).join(''),slurs:document.querySelectorAll('#score .slur, svg .slur').length};});
   ok(r.order==='CDEDFG','play order '+r.order);ok(r.slurs>=1,'no slur drawn');await ctx.close();});
 
+await test('automatic copies: saved after a run, listed, and restorable',async()=>{const {p,ctx}=await page();await p.evaluate(PLAY);
+  const r=await p.evaluate(async()=>{setMode('free');__play({spb:.75});await new Promise(r=>setTimeout(r,300));
+    const list=await abList();const before=songRec().sessions.length;songRec().sessions=[];dbSave();
+    abRender();await new Promise(r=>setTimeout(r,200));const btn=$('abList').querySelector('button');btn.click();btn.click();
+    return {n:list.length,day:list[0]&&list[0].day,today:dayKey(),before,after:songRec().sessions.length,rows:$('abList').children.length};});
+  ok(r.n===1&&r.day===r.today,'copies: '+r.n+' '+r.day);ok(r.rows===1,'list rows '+r.rows);ok(r.after===r.before&&r.before>0,`restore gave ${r.after}/${r.before} sessions`);await ctx.close();});
+
 await browser.close();srv.close();
 console.log(`\n${pass} passed, ${fail} failed`);process.exit(fail?1:0);

@@ -16,7 +16,7 @@ No build step, no dependencies. Three classic scripts share one global scope and
 | `index.html` | markup + all CSS, the security policy (CSP) meta tag |
 | `core.js` | helpers (`$`, `el`, note names), MusicXML parsing (`parseScore`, repeat unrolling, `.mxl` unzip), the song shorthand builder `buildXML` |
 | `songs.js` | `DEMOS` (every book song, page order), `ANN` (book markings per song and bar: text, dynamics, chord names, fingering, lyrics) |
-| `app.js` | everything else: rendering, MIDI, coach, Free mode, warm-ups, theory drills, insights, backup, dashboard |
+| `app.js` | everything else: rendering, MIDI, coach, Free mode, warm-ups, theory drills, insights, backup (files + automatic daily copies in IndexedDB `pianoTutorBackups`), dashboard |
 | `ios/` | native Swift Playgrounds fallback (CoreMIDI); `songs.json` is exported by `node tests/export-songs.mjs` |
 | `tests/run.mjs` | Playwright regression suite (runs on every push via `.github/workflows/tests.yml`) |
 

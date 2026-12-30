@@ -331,7 +331,7 @@ function advance(){
 function finish(){
   S.finished=true;metStop();
   if(WU.on&&S.songId.startsWith('wu:')){wuExerciseDone();return;}
-  if(TH.on&&S.songId.startsWith('th:')){thDone();return;}if(!S.drillRun)recordSession();
+  if(TH.on&&S.songId.startsWith('th:')){thDone();return;}if(!S.drillRun){recordSession();abSnap(true);}
   if(coachOn()&&coAfterRun())return;
   const total=S.steps.length,clean=S.steps.filter(s=>!bad(s)).length;
   const byM={};S.steps.forEach(s=>{if(bad(s))byM[s.measure]=(byM[s.measure]||0)+s.errs+(s.hadErr?1:0);});
@@ -1896,6 +1896,32 @@ $('btnImport').onclick=()=>restoreFrom($('xfer').value);
 $('bkFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>MAX_FILE){bkSay('⚠ That file is too big.');return;}restoreFrom(await f.text());e.target.value='';};
 $('navBackup').onclick=()=>{openPane('drawer');const p=$('prog');if(p)p.open=true;const d=$('bkBox');if(d){d.open=true;d.scrollIntoView({block:'center'});}bkRender();};
 bkRender();
+
+// ---- automatic copies: one per day for the last 14 days, kept on this device in a separate store ----
+// Saved after every run, when the app goes to the background, and shortly after opening. Protects against
+// a bad restore, a reset or a bug — not against deleting the browser app (that's what backup files are for).
+const AB={db:null,last:0,keep:14};
+function abOpen(){return new Promise((ok,no)=>{if(AB.db)return ok(AB.db);if(!window.indexedDB)return no(new Error('no IndexedDB'));
+  const r=indexedDB.open('pianoTutorBackups',1);r.onupgradeneeded=()=>r.result.createObjectStore('days');r.onsuccess=()=>ok(AB.db=r.result);r.onerror=()=>no(r.error);});}
+function abSnap(force){
+  if(!hasProgress()||(!force&&Date.now()-AB.last<5*60e3))return Promise.resolve(false);AB.last=Date.now();
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});  // ask the browser not to clear our data
+  return abOpen().then(db=>new Promise(ok=>{const tx=db.transaction('days','readwrite'),st=tx.objectStore('days');
+    st.put(JSON.stringify(backupData()),dayKey());
+    const r=st.getAllKeys();r.onsuccess=()=>{r.result.map(String).sort().slice(0,-AB.keep).forEach(k=>st.delete(k));};
+    tx.oncomplete=()=>{abRender();ok(true);};tx.onerror=tx.onabort=()=>ok(false);})).catch(()=>false);
+}
+function abList(){return abOpen().then(db=>new Promise(ok=>{const out=[],tx=db.transaction('days','readonly'),c=tx.objectStore('days').openCursor();
+  c.onsuccess=()=>{const cur=c.result;if(cur){out.push({day:String(cur.key),txt:cur.value});cur.continue();}else ok(out.sort((x,y)=>y.day.localeCompare(x.day)));};c.onerror=()=>ok([]);})).catch(()=>[]);}
+function abRender(){const box=$('abList');if(!box)return;abList().then(list=>{box.textContent='';
+  if(!list.length){box.textContent='None yet — the first one is made after you practise.';return;}
+  list.forEach(({day,txt})=>{const row=document.createElement('div');row.className='abrow';
+    const lab=document.createElement('span');const d=new Date(day+'T12:00');lab.textContent=day===dayKey()?'Today':d.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'});
+    const b=document.createElement('button');b.textContent='Restore';b.onclick=()=>{if(confirmRestore(lab.textContent))restoreFrom(txt);};
+    row.append(lab,b);box.appendChild(row);});});}
+const confirmRestore=label=>{const b=$('bkMsg');return !b||b.dataset.ask===label?(b&&delete b.dataset.ask,true):(b.dataset.ask=label,bkSay(`Tap Restore again to go back to ${label}'s copy.`),false);};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')abSnap(true);});
+setTimeout(()=>abSnap(true),8000);abRender();
 
 // ---- journey pill in the header: which coach stage this song is at, at a glance ----
 function journeyStages(c){
