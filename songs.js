@@ -456,7 +456,32 @@ saintsboth:()=>{const C='C3+E3+G3',G7='B2+F3+G3',F='C3+F3+A3',c='C4+E4+G4',g='B3
     {rh:'C4:q C4:q D4:q E4:q',lh:'C3:h G2:h'},{rh:'D4:q. C4:e C4:h',lh:'C3:w'}]),
   chords:()=>buildXML('Chords I–IV–V–I',0,[
     {rh:'C4+E4+G4:w',lh:'C3:w'},{rh:'C4+F4+A4:w',lh:'F2:w'},
-    {rh:'B3+D4+G4:w',lh:'G2:w'},{rh:'C4+E4+G4:w',lh:'C3+G3:w'}])
+    {rh:'B3+D4+G4:w',lh:'G2:w'},{rh:'C4+E4+G4:w',lh:'C3+G3:w'}]),
+// ---- Pop songs: original pieces written for this app (not covers), in a simple pop style ----
+// Sunday Drive: C position, 4/4, the I–V–vi–IV chord pattern used in countless pop songs
+pop_drive:()=>{const C='C3+E3+G3',G7='B2+F3+G3',Am='C3+E3+A3',F='C3+F3+A3';return buildXML('Sunday Drive',0,[
+  {rh:'E4:q E4:q G4:h',lh:`${C}:w`},{rh:'F4:q E4:q D4:h',lh:`${G7}:w`},
+  {rh:'C4:q D4:q E4:h',lh:`${Am}:w`},{rh:'F4:q E4:q D4:q C4:q',lh:`${F}:w`},
+  {rh:'E4:q E4:q G4:h',lh:`${C}:w`},{rh:'F4:q E4:q D4:h',lh:`${G7}:w`},
+  {rh:'F4:h E4:q D4:q',lh:`${F}:w`},{rh:'C4:w',lh:`${C}:w`},
+  {rh:'F4:q G4:q F4:h',lh:`${F}:h ${F}:h`},{rh:'E4:q F4:q E4:h',lh:`${C}:h ${C}:h`},
+  {rh:'D4:q E4:q F4:q D4:q',lh:`${G7}:h ${G7}:h`},{rh:'E4:h G4:h',lh:`${C}:h ${C}:h`},
+  {rh:'F4:q G4:q F4:q E4:q',lh:`${F}:h ${F}:h`},{rh:'E4:q D4:q C4:h',lh:`${C}:h ${C}:h`},
+  {rh:'G4:h F4:q D4:q',lh:`${G7}:h ${G7}:h`},{rh:'C4:w',lh:`${C}:w`}]);},
+// Backyard Lights: G position, 3/4 ballad, broken chords like Beautiful Brown Eyes, with the E minor chord
+pop_lights:()=>{const G='B3+D4',Em='B3+E4',Cc='C4+E4',D7='C4+D4';
+  const b=(r,x,y)=>({rh:r,lh:`${x}:q ${y}:q ${y}:q`});return buildXML('Backyard Lights',0,[
+  b('D5:q B4:q G4:q','G3',G),b('A4:q B4:h','G3',G),b('B4:q G4:q B4:q','G3',Em),b('B4:h.','G3',Em),
+  b('C5:q B4:q A4:q','G3',Cc),b('G4:h.','G3',Cc),b('A4:q B4:q C5:q','F#3',D7),b('D5:h.','F#3',D7),
+  b('D5:q B4:q G4:q','G3',G),b('A4:q B4:h','G3',G),b('B4:q A4:q G4:q','G3',Em),b('B4:h.','G3',Em),
+  b('C5:q B4:q C5:q','G3',Cc),b('C5:h B4:q','G3',Cc),b('A4:q B4:q A4:q','F#3',D7),{rh:'G4:h.',lh:'G3+B3+D4:h.'}],3);},
+// Keep It Simple: C position, 4/4, a steady "oom-pah" left hand on every beat
+pop_simple:()=>{const C='C3:q E3+G3:q C3:q E3+G3:q',F='C3:q F3+A3:q C3:q F3+A3:q',G7='B2:q F3+G3:q B2:q F3+G3:q';
+  return buildXML('Keep It Simple',0,[
+  {rh:'G4:q G4:q E4:h',lh:C},{rh:'F4:q F4:q C4:h',lh:F},{rh:'E4:q E4:q G4:q E4:q',lh:C},{rh:'D4:h. r:q',lh:G7},
+  {rh:'G4:q G4:q E4:h',lh:C},{rh:'F4:q F4:q C4:h',lh:F},{rh:'D4:q E4:q F4:q D4:q',lh:G7},{rh:'C4:h. r:q',lh:C},
+  {rh:'F4:q G4:q A4:h',lh:F},{rh:'G4:q E4:q C4:h',lh:C},{rh:'F4:q G4:q A4:h',lh:F},{rh:'G4:h. r:q',lh:G7},
+  {rh:'G4:q G4:q E4:h',lh:C},{rh:'F4:q F4:q C4:h',lh:F},{rh:'D4:q E4:q F4:q D4:q',lh:G7},{rh:'C4:w',lh:'C3+E3+G3:w'}]);},
 };
 Object.keys(DEMOS).forEach(k=>{const f=DEMOS[k];DEMOS[k]=(...a)=>{ANNK=k;try{return f(...a);}finally{ANNK=null;}};});
 // book markings (tempo, dynamics, chord symbols, fingering, fermatas, lyrics) by bar number, from Alfred's pages
@@ -530,6 +555,11 @@ entertainer:{1:{txt:['Not fast!','8va'],dyn:'f'}},
 amazinggrace:{1:{txt:['Moderately slow','legato, with feeling'],dyn:'p'}},
 saintsboth:{1:{txt:'March time',dyn:'f'}},
 dueling:{1:{dyn:'mf'}},
+pop_drive:{1:{txt:'Relaxed, steady',dyn:'mp',ch:'C',frh:'3',flh:'5/3/1'},2:{ch:'G7'},3:{ch:'Am'},4:{ch:'F'},5:{ch:'C'},6:{ch:'G7'},7:{ch:'F'},8:{ch:'C'},
+  9:{ch:'F',dyn:'mf'},10:{ch:'C'},11:{ch:'G7'},12:{ch:'C'},13:{ch:'F'},14:{ch:'C'},15:{ch:'G7',txt:'rit.'},16:{ch:'C'}},
+pop_lights:{1:{txt:'Gently',dyn:'p',ch:'G',frh:'5',flh:'1'},3:{ch:'Em'},5:{ch:'C'},7:{ch:'D7'},9:{ch:'G',dyn:'mp'},11:{ch:'Em'},13:{ch:'C'},15:{ch:'D7',txt:'rit.'},16:{ch:'G'}},
+pop_simple:{1:{txt:'With a bounce',dyn:'mf',ch:'C',frh:'5',flh:'5'},2:{ch:'F'},3:{ch:'C'},4:{ch:'G7'},5:{ch:'C'},6:{ch:'F'},7:{ch:'G7'},8:{ch:'C'},
+  9:{ch:'F',dyn:'f',frh:'3'},10:{ch:'C'},11:{ch:'F',frh:'3'},12:{ch:'G7'},13:{ch:'C',dyn:'mf',frh:'5'},14:{ch:'F'},15:{ch:'G7'},16:{ch:'C'}},
 };
 // Saints: pickup + 15 body bars, written-out repeat
 (()=>{const ly=['Oh, when the','Saints','go march- ing','in,','Oh, when the','Saints go','march- ing','in,','How I','want to','join that','num- ber,','When the','Saints go','march- ing','in!'];
@@ -547,3 +577,5 @@ dueling:{1:{dyn:'mf'}},
 
 
 
+// Original pop-style songs, shown under "Pop songs" in the song list (easiest first)
+const POP_SONGS=[['pop_drive','Sunday Drive'],['pop_simple','Keep It Simple'],['pop_lights','Backyard Lights']];

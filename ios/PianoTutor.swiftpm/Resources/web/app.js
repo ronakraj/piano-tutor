@@ -658,7 +658,7 @@ function refreshSongSel(){
   const sel=$('songSel');if(!sel)return;
   const book=[...$('demo').options].map(o=>`<option value="demo:${o.value}">${o.textContent}</option>`).join('');
   const opt=([id,r])=>`<option value="${esc(id)}">${esc(r.title)}</option>`,files=Object.entries(DB.songs).filter(([id,r])=>r.xml);
-  const pop=files.filter(([id,r])=>r.cat==='pop').map(opt).join(''),mine=files.filter(([id,r])=>r.cat!=='pop').map(opt).join('');
+  const pop=(typeof POP_SONGS!=='undefined'?POP_SONGS:[]).map(([k,t])=>`<option value="demo:${k}">${t}</option>`).join('')+files.filter(([id,r])=>r.cat==='pop').map(opt).join(''),mine=files.filter(([id,r])=>r.cat!=='pop').map(opt).join('');
   // Pop songs: files Raj adds himself (e.g. a MusicXML arrangement he bought). They are kept only on this device, never in the repo.
   sel.innerHTML=`<optgroup label="Book songs">${book}</optgroup><optgroup label="Pop songs">${pop}<option value="__pop">Add a pop song file…</option></optgroup>`+
     (mine?`<optgroup label="Your songs">${mine}</optgroup>`:'')+'<option value="__load">Load a song file…</option>';
@@ -668,7 +668,7 @@ function refreshSongSel(){
 let fileCat='',fileCatAt=0; // which group the next picked file goes in (forgotten after 2 min, e.g. if the picker was cancelled)
 $('songSel').onchange=()=>{const v=$('songSel').value;
   if(v==='__load'||v==='__pop'){fileCat=v==='__pop'?'pop':'';fileCatAt=Date.now();refreshSongSel();openDrawer();const f=$('file');f.closest('details').open=true;try{f.click();}catch(e){}return;}
-  if(v.startsWith('demo:')){$('demo').value=v.slice(5);loadXml(DEMOS[v.slice(5)](),v);}
+  if(v.startsWith('demo:')){if([...$('demo').options].some(o=>o.value===v.slice(5)))$('demo').value=v.slice(5);loadXml(DEMOS[v.slice(5)](),v);}
   else if(DB.songs[v]&&DB.songs[v].xml)loadXml(DB.songs[v].xml,v);};
 function refreshSavedSelect(){refreshSongSel();
   const sel=$('saved');sel.innerHTML='<option value="">Your saved songs…</option>'+

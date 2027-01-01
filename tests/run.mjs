@@ -109,7 +109,7 @@ await test('pop songs: a file added there is filed under Pop songs and survives 
   await p.waitForTimeout(500);
   const r=await p.evaluate(()=>{const g=[...$('songSel').querySelectorAll('optgroup')].find(o=>o.label==='Pop songs');const again=cleanImport(JSON.parse(JSON.stringify(backupData())));
     return {pop:g?[...g.querySelectorAll('option')].map(o=>o.textContent).join('|'):'none',kept:again[S.songId]&&again[S.songId].cat};});
-  ok(r.pop==='My pop tune|Add a pop song file…','pop group: '+r.pop);ok(r.kept==='pop','category lost in backup');await ctx.close();});
+  ok(/\|My pop tune\|Add a pop song file…$/.test(r.pop),'pop group: '+r.pop);ok(r.kept==='pop','category lost in backup');await ctx.close();});
 
 await test('iPad app: its copy of the web app is up to date (run node tests/sync-ios.mjs)',async()=>{
   const stale=['index.html','core.js','songs.js','app.js'].filter(f=>!fs.existsSync(path.join(root,'ios/PianoTutor.swiftpm/Resources/web',f))||
@@ -129,6 +129,15 @@ await test('iPad app: the CoreMIDI bridge gives the page working MIDI in and out
     await backupSave();const sh=__posts.find(m=>m.type==='share');out.share=!!(sh&&/piano-tutor-backup/.test(sh.name)&&JSON.parse(sh.text).app==='piano-tutor');
     return out;});
   ok(!errs.length,errs.join('; '));ok(r.pair,'pairing screen not asked for');ok(/FP-10/.test(r.status),'status: '+r.status);ok(r.moved,'note from the piano not taken');ok(r.send,'MIDI out not sent');ok(r.share,'backup not handed to the share sheet');await ctx.close();});
+
+await test('pop songs: the built-in originals are listed, every bar adds up, and they play through',async()=>{const {p,ctx}=await page();await p.evaluate(PLAY);
+  const r=await p.evaluate(()=>{const g=[...$('songSel').querySelectorAll('optgroup')].find(o=>o.label==='Pop songs');
+    const listed=[...g.querySelectorAll('option')].map(o=>o.value);const bad=[];setMode('free');
+    POP_SONGS.forEach(([k])=>{const sc=parseScore(DEMOS[k]());sc.measures.forEach((m,i)=>{[0,1].forEach(st=>{const tot=sc.notes.filter(n=>n.measure===i&&n.staff===st&&n.voice===sc.notes.find(x=>x.measure===i&&x.staff===st)?.voice).reduce((a,n,j,arr)=>a+(arr.slice(0,j).some(o=>Math.abs(o.t-n.t)<1e-6)?0:n.dur),0);
+        if(Math.abs(tot-(+m.beats))>1e-6)bad.push(`${k} bar ${i+1} staff ${st}: ${tot}`);});});
+      const sel=$('songSel');sel.value='demo:'+k;sel.onchange();__play({spb:.6});if(S.idx!==S.steps.length)bad.push(k+' did not play through');});
+    return {listed,bad};});
+  ok(['demo:pop_drive','demo:pop_simple','demo:pop_lights'].every(v=>r.listed.includes(v)),'listed: '+r.listed);ok(!r.bad.length,r.bad.slice(0,4).join('; '));await ctx.close();});
 
 await browser.close();srv.close();
 console.log(`\n${pass} passed, ${fail} failed`);process.exit(fail?1:0);
