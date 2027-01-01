@@ -657,13 +657,17 @@ addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer();});
 function refreshSongSel(){
   const sel=$('songSel');if(!sel)return;
   const book=[...$('demo').options].map(o=>`<option value="demo:${o.value}">${o.textContent}</option>`).join('');
-  const mine=Object.entries(DB.songs).filter(([id,r])=>r.xml).map(([id,r])=>`<option value="${esc(id)}">${esc(r.title)}</option>`).join('');
-  sel.innerHTML=`<optgroup label="Book songs">${book}</optgroup>`+(mine?`<optgroup label="Your songs">${mine}</optgroup>`:'')+'<option value="__load">Load a song file…</option>';
+  const opt=([id,r])=>`<option value="${esc(id)}">${esc(r.title)}</option>`,files=Object.entries(DB.songs).filter(([id,r])=>r.xml);
+  const pop=files.filter(([id,r])=>r.cat==='pop').map(opt).join(''),mine=files.filter(([id,r])=>r.cat!=='pop').map(opt).join('');
+  // Pop songs: files Raj adds himself (e.g. a MusicXML arrangement he bought). They are kept only on this device, never in the repo.
+  sel.innerHTML=`<optgroup label="Book songs">${book}</optgroup><optgroup label="Pop songs">${pop}<option value="__pop">Add a pop song file…</option></optgroup>`+
+    (mine?`<optgroup label="Your songs">${mine}</optgroup>`:'')+'<option value="__load">Load a song file…</option>';
   sel.value=S?S.songId:'';
   const lt=$('libTitle');if(lt)lt.textContent=S?S.score.title:'Songs';
 }
+let fileCat='',fileCatAt=0; // which group the next picked file goes in (forgotten after 2 min, e.g. if the picker was cancelled)
 $('songSel').onchange=()=>{const v=$('songSel').value;
-  if(v==='__load'){refreshSongSel();openDrawer();const f=$('file');f.closest('details').open=true;try{f.click();}catch(e){}return;}
+  if(v==='__load'||v==='__pop'){fileCat=v==='__pop'?'pop':'';fileCatAt=Date.now();refreshSongSel();openDrawer();const f=$('file');f.closest('details').open=true;try{f.click();}catch(e){}return;}
   if(v.startsWith('demo:')){$('demo').value=v.slice(5);loadXml(DEMOS[v.slice(5)](),v);}
   else if(DB.songs[v]&&DB.songs[v].xml)loadXml(DB.songs[v].xml,v);};
 function refreshSavedSelect(){refreshSongSel();
@@ -677,7 +681,7 @@ function cleanImport(o){ // only plain song records with safe ids; nothing that 
   if(!o||typeof o!=='object'||!o.songs||typeof o.songs!=='object')throw new Error('not a backup');
   const strip=v=>{if(Array.isArray(v))return v.map(strip);if(v&&typeof v==='object'){const r={};for(const k of Object.keys(v))if(!bad.includes(k))r[k]=strip(v[k]);return r;}return v;};
   for(const id of Object.keys(o.songs)){const r=o.songs[id];if(bad.includes(id)||!/^(demo|xml|wu):[A-Za-z0-9_-]{1,80}$/.test(id)||!r||typeof r!=='object'||Array.isArray(r))continue;
-    const c=strip(r);c.title=String(c.title||'Untitled').slice(0,200);if(c.xml!=null&&(typeof c.xml!=='string'||c.xml.length>MAX_XML))delete c.xml;out[id]=c;}
+    const c=strip(r);c.title=String(c.title||'Untitled').slice(0,200);if(c.cat!=='pop')delete c.cat;if(c.xml!=null&&(typeof c.xml!=='string'||c.xml.length>MAX_XML))delete c.xml;out[id]=c;}
   return out;}
 
 // ---------- note names toggle ----------
@@ -1650,7 +1654,9 @@ function loadXml(text,id){
   }catch(e){say('⚠ '+e.message,'bad');console.error(e);}
 }
 $('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>MAX_FILE){say('⚠ That file is too big (over 5 MB).','bad');return;}
-  try{loadXml(/\.mxl$/i.test(f.name)?await unzipMxl(await f.arrayBuffer()):await f.text());}catch(err){say('⚠ '+err.message,'bad');}};
+  const cat=Date.now()-fileCatAt<12e4?fileCat:'';fileCat='';
+  try{loadXml(/\.mxl$/i.test(f.name)?await unzipMxl(await f.arrayBuffer()):await f.text());
+    if(cat&&S&&DB.songs[S.songId]&&S.songId.startsWith('xml:')){DB.songs[S.songId].cat=cat;dbSave();refreshSavedSelect();say('Added to Pop songs.','good');}}catch(err){say('⚠ '+err.message,'bad');}};
 $('demo').onchange=()=>{loadXml(DEMOS[$('demo').value](),'demo:'+$('demo').value);closeDrawer();};
 $('btnXml').onclick=()=>loadXml($('xmlText').value);
 ['hands','mFrom','mTo'].forEach(id=>$(id).onchange=()=>S&&buildSteps());

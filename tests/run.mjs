@@ -102,5 +102,14 @@ await test('automatic copies: saved after a run, listed, and restorable',async()
     return {n:list.length,day:list[0]&&list[0].day,today:dayKey(),before,after:songRec().sessions.length,rows:$('abList').children.length};});
   ok(r.n===1&&r.day===r.today,'copies: '+r.n+' '+r.day);ok(r.rows===1,'list rows '+r.rows);ok(r.after===r.before&&r.before>0,`restore gave ${r.after}/${r.before} sessions`);await ctx.close();});
 
+await test('pop songs: a file added there is filed under Pop songs and survives a backup',async()=>{const {p,ctx}=await page();
+  await p.evaluate(()=>{setMode('free');fileCat='pop';fileCatAt=Date.now();
+    const x='<?xml version="1.0"?><score-partwise><work><work-title>My pop tune</work-title></work><part-list><score-part id="P1"/></part-list><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>';
+    const dt=new DataTransfer();dt.items.add(new File([x],'tune.musicxml'));const f=$('file');f.files=dt.files;f.onchange({target:f});});
+  await p.waitForTimeout(500);
+  const r=await p.evaluate(()=>{const g=[...$('songSel').querySelectorAll('optgroup')].find(o=>o.label==='Pop songs');const again=cleanImport(JSON.parse(JSON.stringify(backupData())));
+    return {pop:g?[...g.querySelectorAll('option')].map(o=>o.textContent).join('|'):'none',kept:again[S.songId]&&again[S.songId].cat};});
+  ok(r.pop==='My pop tune|Add a pop song file…','pop group: '+r.pop);ok(r.kept==='pop','category lost in backup');await ctx.close();});
+
 await browser.close();srv.close();
 console.log(`\n${pass} passed, ${fail} failed`);process.exit(fail?1:0);
