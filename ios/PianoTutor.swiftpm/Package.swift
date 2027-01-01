@@ -1,5 +1,5 @@
 // swift-tools-version: 5.9
-// Swift Playgrounds app package. Open this folder in Swift Playgrounds on the iPad (or Xcode on a Mac).
+// Piano Tutor as a real iPad app. Open this folder in Swift Playgrounds on the iPad (or Xcode on a Mac) and press Run.
 import PackageDescription
 import AppleProductTypes
 
@@ -11,16 +11,21 @@ let package = Package(
             name: "Piano Tutor",
             targets: ["AppModule"],
             bundleIdentifier: "io.github.ronakraj.pianotutor",
-            displayVersion: "0.1",
+            displayVersion: "1.0",
             bundleVersion: "1",
             appIcon: .placeholder(icon: .music),
             accentColor: .presetColor(.brown),
             supportedDeviceFamilies: [.pad],
-            supportedInterfaceOrientations: [.portrait, .landscapeRight, .landscapeLeft],
+            supportedInterfaceOrientations: [.portrait, .portraitUpsideDown, .landscapeRight, .landscapeLeft],
             capabilities: [.bluetoothAlways(purposeString: "Piano Tutor connects to your piano over Bluetooth MIDI.")]
         )
     ],
     targets: [
-        .executableTarget(name: "AppModule", path: ".", resources: [.process("Resources")])
+        .executableTarget(
+            name: "AppModule",
+            path: ".",
+            exclude: ["README.md"],
+            resources: [.copy("Resources/web"), .copy("Resources/native-midi.js")]
+        )
     ]
 )

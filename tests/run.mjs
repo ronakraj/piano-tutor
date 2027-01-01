@@ -9,8 +9,8 @@ const srv=http.createServer((q,r)=>{const f=path.join(root,decodeURIComponent(q.
 await new Promise(ok=>srv.listen(0,ok));const URL_=`http://127.0.0.1:${srv.address().port}/index.html`;
 const browser=await chromium.launch(process.env.CHROME?{executablePath:process.env.CHROME,args:['--no-sandbox','--disable-background-networking','--disable-component-update','--no-first-run']}:{args:['--no-sandbox']});
 let pass=0,fail=0;const results=[];
-async function page(vp={width:1180,height:820}){
-  const ctx=await browser.newContext({viewport:vp});const p=await ctx.newPage();const errs=[];
+async function page(vp={width:1180,height:820},init){
+  const ctx=await browser.newContext({viewport:vp});const p=await ctx.newPage();const errs=[];if(init)await p.addInitScript(init);
   p.on('pageerror',e=>errs.push('pageerror: '+e.message));p.on('console',m=>{if(m.type()==='error'&&!/MIDI|requestMIDIAccess|ntfy/.test(m.text()))errs.push('console: '+m.text());});
   await p.addInitScript(()=>{window.__csp=[];addEventListener('securitypolicyviolation',e=>__csp.push(e.violatedDirective+' '+e.blockedURI));try{localStorage.clear();}catch(e){}});
   await p.goto(URL_);await p.waitForFunction(()=>typeof S!=='undefined'&&S&&S.steps&&S.steps.length>0);await p.waitForTimeout(700);
@@ -110,6 +110,25 @@ await test('pop songs: a file added there is filed under Pop songs and survives 
   const r=await p.evaluate(()=>{const g=[...$('songSel').querySelectorAll('optgroup')].find(o=>o.label==='Pop songs');const again=cleanImport(JSON.parse(JSON.stringify(backupData())));
     return {pop:g?[...g.querySelectorAll('option')].map(o=>o.textContent).join('|'):'none',kept:again[S.songId]&&again[S.songId].cat};});
   ok(r.pop==='My pop tune|Add a pop song file…','pop group: '+r.pop);ok(r.kept==='pop','category lost in backup');await ctx.close();});
+
+await test('iPad app: its copy of the web app is up to date (run node tests/sync-ios.mjs)',async()=>{
+  const stale=['index.html','core.js','songs.js','app.js'].filter(f=>!fs.existsSync(path.join(root,'ios/PianoTutor.swiftpm/Resources/web',f))||
+    !fs.readFileSync(path.join(root,f)).equals(fs.readFileSync(path.join(root,'ios/PianoTutor.swiftpm/Resources/web',f))));
+  ok(!stale.length,'stale: '+stale.join(', '));});
+
+await test('iPad app: the CoreMIDI bridge gives the page working MIDI in and out, pairing and backup files',async()=>{
+  const shim=fs.readFileSync(path.join(root,'ios/PianoTutor.swiftpm/Resources/native-midi.js'),'utf8');
+  const fake=`window.__posts=[];window.webkit={messageHandlers:{native:{postMessage:m=>{__posts.push(m);if(m.type==='list')setTimeout(()=>__nativeMIDI.ports(window.__ports||{inputs:[],outputs:[]}),0);}}}};`;
+  const {p,ctx,errs}=await page(undefined,fake+shim);
+  const r=await p.evaluate(async()=>{setMode('free');const out={};
+    $('btnMidi').click();await new Promise(r=>setTimeout(r,100));out.pair=__posts.some(m=>m.type==='pair');
+    window.__ports={inputs:[{id:-42,name:'FP-10'}],outputs:[{id:-43,name:'FP-10'}]};__nativeMIDI.ports(__ports);await new Promise(r=>setTimeout(r,150));
+    out.status=$('midiName').textContent;
+    const before=S.idx,st=cur();st.notes.forEach(n=>__nativeMIDI.message(-42,[[0x90,n.midi,80],[0x80,n.midi,0]]));out.moved=S.idx>before;
+    const o=listOutputs()[0];o.send([0x90,60,90],performance.now()+50);const sent=__posts.filter(m=>m.type==='send').pop();out.send=sent&&sent.port===-43&&sent.data.join()==='144,60,90'&&sent.delay>0;
+    await backupSave();const sh=__posts.find(m=>m.type==='share');out.share=!!(sh&&/piano-tutor-backup/.test(sh.name)&&JSON.parse(sh.text).app==='piano-tutor');
+    return out;});
+  ok(!errs.length,errs.join('; '));ok(r.pair,'pairing screen not asked for');ok(/FP-10/.test(r.status),'status: '+r.status);ok(r.moved,'note from the piano not taken');ok(r.send,'MIDI out not sent');ok(r.share,'backup not handed to the share sheet');await ctx.close();});
 
 await browser.close();srv.close();
 console.log(`\n${pass} passed, ${fail} failed`);process.exit(fail?1:0);
